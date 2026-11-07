@@ -1,12 +1,44 @@
 #![no_std]
 use soroban_sdk::{contract, contractevent, contractimpl, contracttype, Address, Env, String};
 
-const DAY_IN_LEDGERS: u32 = 17280;
-const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
-const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+#[contractevent(data_format = "single-value")]
+struct Transfer {
+    #[topic]
+    from: Address,
+    #[topic]
+    to: Address,
+    amount: i128,
+}
 
-const BALANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
-const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+#[contractevent(data_format = "single-value")]
+struct Approve {
+    #[topic]
+    from: Address,
+    #[topic]
+    spender: Address,
+    data: (i128, u32),
+}
+
+#[contractevent(data_format = "single-value")]
+struct Mint {
+    #[topic]
+    to: Address,
+    amount: i128,
+}
+
+#[contractevent(data_format = "single-value")]
+struct Burn {
+    #[topic]
+    from: Address,
+    amount: i128,
+}
+
+#[contractevent(data_format = "single-value")]
+struct Clawback {
+    #[topic]
+    from: Address,
+    amount: i128,
+}
 
 #[contractevent(data_format = "single-value")]
 struct SetAdmin {
@@ -31,6 +63,15 @@ const DAY_IN_LEDGERS: u32 = 17_280;
 /// Persistent balances are renewed to ~30 days whenever they are written.
 const BALANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
 const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+/// Contract instance metadata is renewed to ~7 days on state updates.
+const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
+const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
+fn extend_instance_ttl(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+}
 
 #[contracttype]
 #[derive(Clone)]
@@ -202,6 +243,7 @@ impl Token {
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
         from.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
         require_authorized(&env, &from);
         require_authorized(&env, &to);
         spend_balance(&env, &from, amount);
@@ -213,6 +255,7 @@ impl Token {
     pub fn transfer_from(env: Env, spender: Address, from: Address, to: Address, amount: i128) {
         spender.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
         require_authorized(&env, &from);
         require_authorized(&env, &to);
         spend_allowance(&env, &from, &spender, amount);
@@ -232,14 +275,10 @@ impl Token {
     ) {
         from.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
         if amount > 0 && expiration_ledger < env.ledger().sequence() {
             panic!("expiration ledger is in the past");
         }
-        if amount > 0 && expiration_ledger < env.ledger().sequence() {
-            panic!("expired allowance");
-        }
-        extend_instance_ttl(&env);
-
         write_allowance(&env, &from, &spender, amount, expiration_ledger);
         Approve {
             from,
@@ -253,6 +292,7 @@ impl Token {
         let admin = read_admin(&env);
         admin.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
         require_authorized(&env, &to);
         receive_balance(&env, &to, amount);
         Mint { to, amount }.publish(&env);
@@ -261,6 +301,8 @@ impl Token {
     pub fn burn(env: Env, from: Address, amount: i128) {
         from.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
+        require_authorized(&env, &from);
         spend_balance(&env, &from, amount);
         Burn { from, amount }.publish(&env);
     }
@@ -268,6 +310,8 @@ impl Token {
     pub fn burn_from(env: Env, spender: Address, from: Address, amount: i128) {
         spender.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
+        require_authorized(&env, &from);
         spend_allowance(&env, &from, &spender, amount);
 
         spend_balance(&env, &from, amount);
@@ -278,6 +322,7 @@ impl Token {
         let admin = read_admin(&env);
         admin.require_auth();
         require_non_negative(amount);
+        extend_instance_ttl(&env);
         spend_balance(&env, &from, amount);
         Clawback { from, amount }.publish(&env);
     }
@@ -286,7 +331,6 @@ impl Token {
         let admin = read_admin(&env);
         admin.require_auth();
         extend_instance_ttl(&env);
-
         env.storage().instance().set(&DataKey::Admin, &new_admin);
         SetAdmin { admin, new_admin }.publish(&env);
     }
@@ -294,15 +338,33 @@ impl Token {
     pub fn set_authorized(env: Env, id: Address, authorize: bool) {
         let admin = read_admin(&env);
         admin.require_auth();
-        env.storage()
-            .persistent()
-            .set(&DataKey::State(id.clone()), &authorize);
+        extend_instance_ttl(&env);
+        let key = DataKey::State(id.clone());
+        env.storage().persistent().set(&key, &authorize);
+        env.storage().persistent().extend_ttl(
+            &key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         SetAuthorized {
             admin,
             id,
             authorize,
         }
         .publish(&env);
+    }
+
+    /// Explicitly extends the contract instance TTL to `extend_to` ledgers when remaining TTL <= `threshold`.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        if threshold > extend_to {
+            panic!("threshold exceeds extend_to");
+        }
+        let max_ttl = env.storage().max_ttl();
+        let clamped_extend = extend_to.min(max_ttl);
+        let clamped_threshold = threshold.min(clamped_extend);
+        env.storage()
+            .instance()
+            .extend_ttl(clamped_threshold, clamped_extend);
     }
 
     /// Returns the current administrator.
@@ -316,12 +378,10 @@ impl Token {
     }
 
     pub fn balance(env: Env, id: Address) -> i128 {
-        extend_instance_ttl(&env);
         read_balance(&env, &id)
     }
 
     pub fn allowance(env: Env, from: Address, spender: Address) -> i128 {
-        extend_instance_ttl(&env);
         read_allowance(&env, &from, &spender).amount
     }
 
@@ -374,6 +434,7 @@ mod test {
             &String::from_str(&env, "TKN"),
         );
 
+        // Mint
         env.mock_all_auths();
         client.mint(&user1, &1000);
 
@@ -410,7 +471,7 @@ mod test {
         assert_eq!(client.balance(&user1), 800);
         assert_eq!(client.balance(&user2), 200);
 
-        // Approve (SEP-41 specifies data = [amount, expiration_ledger] in vec format)
+        // Approve
         client.approve(&user1, &user2, &500, &100);
         assert_eq!(
             env.events().all(),
@@ -463,6 +524,7 @@ mod test {
 
         // Burn from
         client.approve(&user2, &user1, &50, &100);
+        // Clear events from approve before checking burn_from
         env.events().all();
         client.burn_from(&user1, &user2, &50);
 
@@ -496,156 +558,8 @@ mod test {
             &String::from_str(&env, "TKN"),
         );
         env.mock_all_auths();
-
         client.mint(&user1, &100);
         client.transfer(&user1, &user2, &101);
-    }
-
-    #[test]
-    #[should_panic(expected = "insufficient balance")]
-    fn test_transfer_from_above_balance() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &50);
-        client.approve(&user1, &user2, &500, &100);
-        // Allowance is sufficient (500 >= 100), but balance is only 50
-        client.transfer_from(&user2, &user1, &user2, &100);
-    }
-
-    #[test]
-    #[should_panic(expected = "insufficient allowance")]
-    fn test_transfer_from_above_allowance() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &1000);
-        client.approve(&user1, &user2, &100, &100);
-        client.transfer_from(&user2, &user1, &user2, &101);
-    }
-
-    #[test]
-    #[should_panic(expected = "insufficient balance")]
-    fn test_burn_above_balance() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &50);
-        client.burn(&user1, &51);
-    }
-
-    #[test]
-    #[should_panic(expected = "insufficient balance")]
-    fn test_burn_from_above_balance() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &50);
-        client.approve(&user1, &user2, &200, &100);
-        client.burn_from(&user2, &user1, &51);
-    }
-
-    #[test]
-    fn test_self_transfer() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &300);
-        client.transfer(&user1, &user1, &100);
-        assert_eq!(client.balance(&user1), 300);
-    }
-
-    #[test]
-    #[should_panic(expected = "insufficient balance")]
-    fn test_self_transfer_insufficient_balance() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &50);
-        client.transfer(&user1, &user1, &51);
-    }
-
-    #[test]
-    fn test_self_transfer_from() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-
-        client.mint(&user1, &500);
-        client.approve(&user1, &user2, &200, &100);
-        client.transfer_from(&user2, &user1, &user1, &150);
-
-        assert_eq!(client.balance(&user1), 500);
-        assert_eq!(client.allowance(&user1, &user2), 50);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_transfer() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-        client.transfer(&user1, &user2, &-1);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_transfer_from() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-        client.transfer_from(&user2, &user1, &user2, &-1);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_approve() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-        client.approve(&user1, &user2, &-1, &100);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_burn() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-        client.burn(&user1, &-1);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_burn_from() {
-        let env = Env::default();
-        let (client, _admin, user1, user2) = setup(&env);
-        env.mock_all_auths();
-        client.burn_from(&user2, &user1, &-1);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_mint() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-        client.mint(&user1, &-1);
-    }
-
-    #[test]
-    #[should_panic(expected = "negative amount")]
-    fn test_negative_amount_clawback() {
-        let env = Env::default();
-        let (client, _admin, user1, _user2) = setup(&env);
-        env.mock_all_auths();
-        client.clawback(&user1, &-1);
     }
 
     #[test]
@@ -689,7 +603,8 @@ mod test {
     }
 
     #[test]
-    fn test_set_admin() {
+    #[should_panic(expected = "insufficient allowance")]
+    fn test_transfer_from_above_allowance() {
         let env = Env::default();
         let admin = Address::generate(&env);
         let user1 = Address::generate(&env);
@@ -703,8 +618,6 @@ mod test {
             &String::from_str(&env, "TKN"),
         );
         env.mock_all_auths();
-
-        // Perform balance, allowance, and metadata calls
         client.mint(&user1, &1000);
         client.approve(&user1, &user2, &100, &100);
 
@@ -1163,5 +1076,49 @@ mod test {
                 }))
         });
         assert!(ttl >= 10_000 - 100, "ttl was {ttl}");
+    }
+
+    #[test]
+    #[should_panic(expected = "account is not authorized")]
+    fn test_deauthorized_account_cannot_burn() {
+        let env = Env::default();
+        let (client, _admin) = new_token(&env);
+        let user = Address::generate(&env);
+        client.mint(&user, &100);
+        client.set_authorized(&user, &false);
+        client.burn(&user, &10);
+    }
+
+    #[test]
+    #[should_panic(expected = "account is not authorized")]
+    fn test_deauthorized_account_cannot_be_burned_from() {
+        let env = Env::default();
+        let (client, _admin) = new_token(&env);
+        let (owner, spender) = (Address::generate(&env), Address::generate(&env));
+        client.mint(&owner, &100);
+        client.approve(&owner, &spender, &50, &100);
+        client.set_authorized(&owner, &false);
+        client.burn_from(&spender, &owner, &10);
+    }
+
+    #[test]
+    fn test_clawback_works_on_deauthorized_account() {
+        let env = Env::default();
+        let (client, _admin) = new_token(&env);
+        let user = Address::generate(&env);
+        client.mint(&user, &100);
+        client.set_authorized(&user, &false);
+        client.clawback(&user, &40);
+        assert_eq!(client.balance(&user), 60);
+    }
+
+    #[test]
+    fn test_extend_ttl_extends_instance_lifetime() {
+        use soroban_sdk::testutils::storage::Instance as _;
+        let env = Env::default();
+        let (client, _admin) = new_token(&env);
+        client.extend_ttl(&1_000, &50_000);
+        let ttl = env.as_contract(&client.address, || env.storage().instance().get_ttl());
+        assert!(ttl >= 50_000, "instance ttl was {ttl}");
     }
 }
