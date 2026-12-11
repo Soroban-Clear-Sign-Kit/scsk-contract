@@ -30,6 +30,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
 
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Stellar secret seeds and PEM keys
+        run: python3 scripts/check-secrets.py
+      - name: Run Gitleaks (working tree)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --no-git --source . --redact --verbose
+
   build-and-test:
     name: Build, Test & Size Budget
     runs-on: ubuntu-latest
@@ -50,7 +63,10 @@ jobs:
         run: |
           cargo test --package fixture generate_and_verify_reproducible_fixtures
           git diff --exit-code fixtures/
+          python3 scripts/verify-fixtures.py --check --decode-xdr
       - name: Build Contracts
         run: stellar contract build
       - name: Verify WASM Size Budget
-        run: python scripts/check-size-budget.py
+        run: python3 scripts/check-size-budget.py
+      - name: Verify Release Bundle Packaging
+        run: python3 scripts/package-release.py --version ci-check

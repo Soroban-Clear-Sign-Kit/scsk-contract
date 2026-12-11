@@ -69,7 +69,7 @@ if [ -n "$ADMIN" ]; then
     --id "$TOKEN_ID" \
     --source-account "$DEPLOYER_SECRET" \
     --network "$NETWORK" \
-    -- initialize --admin "$ADMIN" --decimals 7 --name "Clear-Sign Kit Token" --symbol "SCSK" || true
+    -- initialize --admin "$ADMIN" --decimals 7 --name "SCSK Token" --symbol "SCSK" || true
 
   echo "==> Initializing risky contract with admin: $ADMIN"
   stellar contract invoke \

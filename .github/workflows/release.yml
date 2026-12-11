@@ -1,0 +1,42 @@
+name: Release Bundle
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          targets: wasm32v1-none
+      - name: Install Stellar CLI
+        run: |
+          curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh
+          echo "$HOME/.stellar/bin" >> $GITHUB_PATH
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Tests & Verify Fixtures
+        run: |
+          cargo test
+          python3 scripts/verify-fixtures.py --check --decode-xdr
+      - name: Build Contracts & Check Size Budgets
+        run: |
+          stellar contract build
+          python3 scripts/check-size-budget.py
+      - name: Package Release Bundle
+        run: python3 scripts/package-release.py --version "${GITHUB_REF_NAME}"
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/scsk-contract-*.tar.gz
+            dist/scsk-contract-*.tar.gz.sha256
+          generate_release_notes: true
