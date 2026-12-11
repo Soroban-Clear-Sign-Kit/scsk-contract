@@ -3,8 +3,8 @@
 use super::*;
 use ::proptest::prelude::*;
 use soroban_sdk::{
-    testutils::{Address as _, EnvTestConfig},
     Env, String,
+    testutils::{Address as _, EnvTestConfig},
 };
 
 fn setup_token(env: &mut Env) -> (TokenClient<'_>, Address, [Address; 3]) {
