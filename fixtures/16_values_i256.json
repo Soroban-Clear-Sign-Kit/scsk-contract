@@ -1,0 +1,31 @@
+{
+  "scenario_id": "16_values_i256",
+  "name": "Values & Events: Signed 256-bit Integer (I256)",
+  "description": "Exercises Soroban ScVal::I256 four-word serialization and multi-topic event emission",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAllY2hvX2kyNTYAAAAAAAACAAAADwAAAAdpMjU2X2Z4AAAAAAz///////////////////////////////+EpFKmodxxyAAAAAAAAAAAAAAAAA==",
+  "auth_entries": [],
+  "expected_events": [
+    {
+      "contract": "0000000000000000000000000000000000000000000000000000000000000001",
+      "topics": [
+        "values",
+        "i256",
+        "i256_fx"
+      ],
+      "data": "i256:0xffffffffffffffffffffffffffffffffffffffffffffffff84a452a6a1dc71c8",
+      "event_xdr": "AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAwAAAA8AAAAGdmFsdWVzAAAAAAAPAAAABGkyNTYAAAAPAAAAB2kyNTZfZngAAAAADP///////////////////////////////4SkUqah3HHI"
+    }
+  ],
+  "expected_summary": {
+    "intent": "Echo a signed 256-bit integer (ScVal::I256) and emit 3-topic event",
+    "call_stack": [
+      "ValuesContract.echo_i256(tag, val)"
+    ],
+    "authorizers": [],
+    "state_effects": [
+      "Publish 3-topic I256Event with negative 256-bit integer payload"
+    ],
+    "risk_level": "low",
+    "warnings": []
+  }
+}

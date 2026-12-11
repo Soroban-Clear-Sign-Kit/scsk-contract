@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    Env, IntoVal, Symbol,
+    Address, Bytes, Env, IntoVal, Symbol,
     testutils::{Address as _, Events},
     token::{StellarAssetClient, TokenClient},
     vec,

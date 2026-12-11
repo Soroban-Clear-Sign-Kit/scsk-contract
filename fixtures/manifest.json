@@ -35,6 +35,51 @@
       "sha256": "ad725d3f4a8a3c477c6907f82dd5e8cff305c67a2af07b361d5c596dc232997e",
       "scenario_id": "07_forward_with_meta",
       "description": "Forwarding with Custom Types (Struct & Enum)"
+    },
+    "08_sep41_transfer_from.json": {
+      "sha256": "0ace589fd1e05dead41c723d51be316f1d66bc5c6b98149ad969b2c498b9b07c",
+      "scenario_id": "08_sep41_transfer_from",
+      "description": "SEP-41 Token: Delegated transfer_from"
+    },
+    "09_sep41_admin_clawback.json": {
+      "sha256": "5680c3a4bf1c71b8ba47c999e45df9b11775bc829705141a6f9bc1c1579902ee",
+      "scenario_id": "09_sep41_admin_clawback",
+      "description": "SEP-41 Token: Admin Clawback on Frozen Account"
+    },
+    "10_risky_unlimited_approve.json": {
+      "sha256": "c75b88a3c761bd64b5fd7487cb4cee50b05524084d8f63c9cadc2c28835f404d",
+      "scenario_id": "10_risky_unlimited_approve",
+      "description": "Risky Pattern: Unlimited Approval (i128::MAX)"
+    },
+    "11_risky_single_step_set_admin.json": {
+      "sha256": "c846791f3ac0bdf369f638633b17153c86759b4210a55d23c7afd091a8eb7655",
+      "scenario_id": "11_risky_single_step_set_admin",
+      "description": "Risky Pattern: Single-Step Admin Transfer"
+    },
+    "12_risky_in_place_wasm_upgrade.json": {
+      "sha256": "f9a7c5d8058b3279e66f71a807c875025696655cbd05d988a0d6de36ee2b9c24",
+      "scenario_id": "12_risky_in_place_wasm_upgrade",
+      "description": "Risky Pattern: In-Place Bytecode Upgrade"
+    },
+    "13_risky_oversize_payload.json": {
+      "sha256": "f9a43cc5ccf84c6265651ee2847177c57ede2f568d3ff519541e4ae00ed8334b",
+      "scenario_id": "13_risky_oversize_payload",
+      "description": "Risky Pattern: Oversize Argument Payload"
+    },
+    "14_values_struct_four_topic_event.json": {
+      "sha256": "9ec5595c687a308993a4b9f3cf1f4f02a986d1ed80a3a07fdbf6d650ee4177fd",
+      "scenario_id": "14_values_struct_four_topic_event",
+      "description": "Values & Events: Struct UDT and 4-Topic Event"
+    },
+    "15_values_nested_map.json": {
+      "sha256": "ea50aab964c20d26461c5c9bfd537048fd30852485e02cb9e4d6383fc2ac5e38",
+      "scenario_id": "15_values_nested_map",
+      "description": "Values & Events: Nested Map with Signed i128"
+    },
+    "16_values_i256.json": {
+      "sha256": "0c50c3576afaea27d55b06bbddab76b416da48f7c0543008a649d9298e193eb5",
+      "scenario_id": "16_values_i256",
+      "description": "Values & Events: Signed 256-bit Integer (I256)"
     }
   }
 }

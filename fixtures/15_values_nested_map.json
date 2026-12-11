@@ -1,0 +1,45 @@
+{
+  "scenario_id": "15_values_nested_map",
+  "name": "Values & Events: Nested Map with Signed i128",
+  "description": "Exercises nested ScVal::Map canonical key ordering and signed 128-bit integer decoding",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAA9lY2hvX25lc3RlZF9tYXAAAAAAAgAAAA8AAAAGbWFwX2Z4AAAAAAARAAAAAQAAAAEAAAAPAAAABXZhdWx0AAAAAAAAEQAAAAEAAAACAAAADgAAAAZjcmVkaXQAAAAAAAoAAAAAAAAAAAAAAAAAAATiAAAADgAAAAVkZWJpdAAAAAAAAAr///////////////////4MAAAAAAAAAAAAAAAA",
+  "auth_entries": [],
+  "expected_events": [
+    {
+      "contract": "0000000000000000000000000000000000000000000000000000000000000001",
+      "topics": [
+        "values",
+        "nested_map",
+        "map_fx"
+      ],
+      "data": [
+        {
+          "key": "vault",
+          "val": [
+            {
+              "key": "credit",
+              "val": "1250"
+            },
+            {
+              "key": "debit",
+              "val": "-500"
+            }
+          ]
+        }
+      ],
+      "event_xdr": "AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAwAAAA8AAAAGdmFsdWVzAAAAAAAPAAAACm5lc3RlZF9tYXAAAAAAAA8AAAAGbWFwX2Z4AAAAAAARAAAAAQAAAAEAAAAPAAAABXZhdWx0AAAAAAAAEQAAAAEAAAACAAAADgAAAAZjcmVkaXQAAAAAAAoAAAAAAAAAAAAAAAAAAATiAAAADgAAAAVkZWJpdAAAAAAAAAr///////////////////4M"
+    }
+  ],
+  "expected_summary": {
+    "intent": "Echo nested Map<Symbol, Map<String, i128>> with signed balances",
+    "call_stack": [
+      "ValuesContract.echo_nested_map(tag, val)"
+    ],
+    "authorizers": [],
+    "state_effects": [
+      "Publish 3-topic NestedMapEvent carrying nested ScVal::Map payload"
+    ],
+    "risk_level": "low",
+    "warnings": []
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "scenario_id": "14_values_struct_four_topic_event",
+  "name": "Values & Events: Struct UDT and 4-Topic Event",
+  "description": "Exercises ScVal::Map struct encoding, dynamic Bytes, and 4-topic event indexing",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAtlY2hvX3N0cnVjdAAAAAACAAAADwAAAAlzdHJ1Y3RfZngAAAAAAAARAAAAAQAAAAMAAAAPAAAAAmlkAAAAAAADAAAAKgAAAA8AAAAEbmFtZQAAAA4AAAAQQ2xlYXJTaWduUGF5bG9hZAAAAA8AAAAHcGF5bG9hZAAAAAANAAAACXNjc2stdjAuMgAAAAAAAAAAAAAAAAAAAA==",
+  "auth_entries": [],
+  "expected_events": [
+    {
+      "contract": "0000000000000000000000000000000000000000000000000000000000000001",
+      "topics": [
+        "values",
+        "struct",
+        "struct_fx",
+        42
+      ],
+      "data": [
+        {
+          "key": "id",
+          "val": 42
+        },
+        {
+          "key": "name",
+          "val": "ClearSignPayload"
+        },
+        {
+          "key": "payload",
+          "val": "7363736b2d76302e32"
+        }
+      ],
+      "event_xdr": "AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAABAAAAA8AAAAGdmFsdWVzAAAAAAAPAAAABnN0cnVjdAAAAAAADwAAAAlzdHJ1Y3RfZngAAAAAAAADAAAAKgAAABEAAAABAAAAAwAAAA8AAAACaWQAAAAAAAMAAAAqAAAADwAAAARuYW1lAAAADgAAABBDbGVhclNpZ25QYXlsb2FkAAAADwAAAAdwYXlsb2FkAAAAAA0AAAAJc2Nzay12MC4yAAAA"
+    }
+  ],
+  "expected_summary": {
+    "intent": "Echo a CustomStruct UDT and emit a 4-topic Soroban contract event",
+    "call_stack": [
+      "ValuesContract.echo_struct(tag, val)"
+    ],
+    "authorizers": [],
+    "state_effects": [
+      "Publish 4-topic StructEvent (values, struct, struct_fx, 42)"
+    ],
+    "risk_level": "low",
+    "warnings": []
+  }
+}

@@ -26,10 +26,27 @@ use soroban_sdk::xdr::{
     Uint256, VecM, WriteXdr,
 };
 use soroban_sdk::{
-    Address, Env, IntoVal, String as SorobanString, TryFromVal, Val, symbol_short, vec,
+    Address, Bytes, BytesN, Env, I256, IntoVal, Map, String as SorobanString, Symbol, TryFromVal,
+    Val, symbol_short, vec,
 };
 
 use crate::{CustomAccount, Forwarder, ForwarderClient, Meta, Mode};
+
+#[allow(dead_code)]
+#[path = "../../risky/src/contract.rs"]
+mod risky_contract;
+#[allow(dead_code)]
+#[path = "../../token/src/contract.rs"]
+mod token_contract;
+#[allow(dead_code)]
+#[path = "../../values/src/contract.rs"]
+mod values_contract;
+
+use risky_contract::{RiskyContract, RiskyContractClient};
+use token_contract::{Token, TokenClient as Sep41TokenClient};
+use values_contract::{CustomStruct, ValuesContract, ValuesContractClient};
+
+const DUMMY_UPGRADE_WASM: &[u8] = include_bytes!("../../risky/test_fixtures/dummy_upgrade.wasm");
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ScenarioFixture {
@@ -128,6 +145,20 @@ fn scval_to_json(val: &ScVal) -> serde_json::Value {
             let v = ((parts.hi as i128) << 64) | (parts.lo as i128);
             serde_json::json!(v.to_string())
         }
+        ScVal::U256(parts) => serde_json::json!(std::format!(
+            "u256:0x{:016x}{:016x}{:016x}{:016x}",
+            parts.hi_hi,
+            parts.hi_lo,
+            parts.lo_hi,
+            parts.lo_lo
+        )),
+        ScVal::I256(parts) => serde_json::json!(std::format!(
+            "i256:0x{:016x}{:016x}{:016x}{:016x}",
+            parts.hi_hi as u64,
+            parts.hi_lo,
+            parts.lo_hi,
+            parts.lo_lo
+        )),
         ScVal::Bytes(b) => serde_json::json!(hex::encode(b.as_slice())),
         ScVal::String(s) => serde_json::json!(s.to_utf8_string_lossy()),
         ScVal::Symbol(s) => serde_json::json!(s.to_utf8_string_lossy()),
@@ -135,6 +166,7 @@ fn scval_to_json(val: &ScVal) -> serde_json::Value {
             let items: Vec<serde_json::Value> = v.iter().map(scval_to_json).collect();
             serde_json::json!(items)
         }
+        ScVal::Vec(None) => serde_json::json!([]),
         ScVal::Map(Some(m)) => {
             let entries: Vec<serde_json::Value> = m
                 .iter()
@@ -147,6 +179,8 @@ fn scval_to_json(val: &ScVal) -> serde_json::Value {
                 .collect();
             serde_json::json!(entries)
         }
+        ScVal::Map(None) => serde_json::json!([]),
+        ScVal::Error(err) => serde_json::json!({ "error": std::format!("{:?}", err) }),
         ScVal::Address(addr) => match addr {
             ScAddress::Account(acc) => {
                 let bytes = match acc {
@@ -772,6 +806,476 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
             summary,
         );
         scenarios.push(("07_forward_with_meta.json".to_string(), fix));
+    }
+
+    // 8. SEP-41 Token: approve + transfer_from
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let owner = Address::generate(&env);
+        let spender = Address::generate(&env);
+        let recipient = Address::generate(&env);
+
+        let token_id = env.register(Token, ());
+        let token_client = Sep41TokenClient::new(&env, &token_id);
+        token_client.initialize(
+            &admin,
+            &7,
+            &SorobanString::from_str(&env, "SCSK Token"),
+            &SorobanString::from_str(&env, "SCSK"),
+        );
+        token_client.mint(&owner, &5_000);
+        token_client.approve(&owner, &spender, &1_000, &500);
+
+        let amount = 400_i128;
+        token_client.transfer_from(&spender, &owner, &recipient, &amount);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, spender.clone()),
+            to_scval(&env, owner.clone()),
+            to_scval(&env, recipient.clone()),
+            to_scval(&env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: std::format!(
+                "Spender {} transfers {} SCSK from {} to {} using SEP-41 allowance",
+                format_address(&spender),
+                amount,
+                format_address(&owner),
+                format_address(&recipient)
+            ),
+            call_stack: std::vec!["Token.transfer_from(spender, from, to, amount)".to_string(),],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&spender),
+                scope: "Spender authorizes delegated SEP-41 transfer_from".to_string(),
+            }],
+            state_effects: std::vec![
+                std::format!(
+                    "Debit {} tokens from owner balance; credit recipient balance",
+                    amount
+                ),
+                std::format!("Reduce allowance by {} (1000 -> 600)", amount),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec![],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "08_sep41_transfer_from",
+            "SEP-41 Token: Delegated transfer_from",
+            "Reference SEP-41 token delegated transfer consuming prior allowance and emitting TransferWithAmountOnly event",
+            &token_id,
+            "transfer_from",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("08_sep41_transfer_from.json".to_string(), fix));
+    }
+
+    // 9. SEP-41 Token: Admin clawback on deauthorized account
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let holder = Address::generate(&env);
+
+        let token_id = env.register(Token, ());
+        let token_client = Sep41TokenClient::new(&env, &token_id);
+        token_client.initialize(
+            &admin,
+            &7,
+            &SorobanString::from_str(&env, "SCSK Token"),
+            &SorobanString::from_str(&env, "SCSK"),
+        );
+        token_client.mint(&holder, &2_000);
+        token_client.set_authorized(&holder, &false);
+
+        let amount = 750_i128;
+        token_client.clawback(&holder, &amount);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, holder.clone()), to_scval(&env, amount)];
+
+        let summary = ExpectedSummary {
+            intent: std::format!(
+                "Admin {} reclaims {} SCSK via clawback from deauthorized holder {}",
+                format_address(&admin),
+                amount,
+                format_address(&holder)
+            ),
+            call_stack: std::vec!["Token.clawback(from, amount)".to_string()],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&admin),
+                scope: "Token administrator authorizes forced clawback".to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Burn {} tokens directly from holder balance via admin clawback",
+                amount
+            )],
+            risk_level: "review".to_string(),
+            warnings: std::vec!["ADMIN_CLAWBACK".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "09_sep41_admin_clawback",
+            "SEP-41 Token: Admin Clawback on Frozen Account",
+            "Administrator executes SEP-41 clawback against a deauthorized account emitting a Clawback event",
+            &token_id,
+            "clawback",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("09_sep41_admin_clawback.json".to_string(), fix));
+    }
+
+    // 10. Risky Pattern: Unlimited Approval (i128::MAX)
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let user = Address::generate(&env);
+        let spender = Address::generate(&env);
+
+        let token_id = env.register(Token, ());
+        let token_client = Sep41TokenClient::new(&env, &token_id);
+        token_client.initialize(
+            &admin,
+            &7,
+            &SorobanString::from_str(&env, "SCSK Token"),
+            &SorobanString::from_str(&env, "SCSK"),
+        );
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let expiration_ledger = 10_000_u32;
+        risky_client.unlimited_approve(&token_id, &user, &spender, &expiration_ledger);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, token_id.clone()),
+            to_scval(&env, user.clone()),
+            to_scval(&env, spender.clone()),
+            to_scval(&env, expiration_ledger),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Grant unlimited (i128::MAX) token allowance via RiskyContract wrapper"
+                .to_string(),
+            call_stack: std::vec![
+                "RiskyContract.unlimited_approve(token, from, spender, expiration_ledger)"
+                    .to_string(),
+                "Token.approve(from, spender, i128::MAX, expiration_ledger)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&user),
+                scope: "Owner grants i128::MAX allowance to spender until ledger 10000".to_string(),
+            }],
+            state_effects: std::vec![
+                "Set token allowance for spender to i128::MAX (unlimited drain risk)".to_string(),
+            ],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec!["UNLIMITED_APPROVAL".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "10_risky_unlimited_approve",
+            "Risky Pattern: Unlimited Approval (i128::MAX)",
+            "[TEST-ONLY] Grants i128::MAX allowance to trigger wallet UNLIMITED_APPROVAL warnings",
+            &risky_id,
+            "unlimited_approve",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("10_risky_unlimited_approve.json".to_string(), fix));
+    }
+
+    // 11. Risky Pattern: Single-Step Admin Transfer
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let new_admin = Address::generate(&env);
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        risky_client.set_admin(&new_admin);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, new_admin.clone())];
+
+        let summary = ExpectedSummary {
+            intent: "Transfer contract admin ownership in a single irreversible step".to_string(),
+            call_stack: std::vec!["RiskyContract.set_admin(new_admin)".to_string()],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&admin),
+                scope: "Current admin transfers control immediately without two-step acceptance"
+                    .to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Overwrite contract admin to {}",
+                format_address(&new_admin)
+            )],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec!["SINGLE_STEP_ADMIN_TRANSFER".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "11_risky_single_step_set_admin",
+            "Risky Pattern: Single-Step Admin Transfer",
+            "[TEST-ONLY] Immediate admin replacement without pending/accept confirmation",
+            &risky_id,
+            "set_admin",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("11_risky_single_step_set_admin.json".to_string(), fix));
+    }
+
+    // 12. Risky Pattern: In-Place WASM Bytecode Upgrade
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let wasm = Bytes::from_slice(&env, DUMMY_UPGRADE_WASM);
+        let wasm_hash: BytesN<32> = env.deployer().upload_contract_wasm(wasm);
+
+        risky_client.upgrade(&wasm_hash);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, wasm_hash)];
+
+        let summary = ExpectedSummary {
+            intent: "Replace live contract WebAssembly bytecode in place".to_string(),
+            call_stack: std::vec!["RiskyContract.upgrade(new_wasm_hash)".to_string()],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&admin),
+                scope: "Admin authorizes in-place update_current_contract_wasm".to_string(),
+            }],
+            state_effects: std::vec![
+                "Mutate contract instance executable bytecode to new Wasm hash".to_string(),
+            ],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec!["IN_PLACE_WASM_UPGRADE".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "12_risky_in_place_wasm_upgrade",
+            "Risky Pattern: In-Place Bytecode Upgrade",
+            "[TEST-ONLY] Replaces contract executable Wasm via update_current_contract_wasm",
+            &risky_id,
+            "upgrade",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("12_risky_in_place_wasm_upgrade.json".to_string(), fix));
+    }
+
+    // 13. Risky Pattern: Oversize Binary Payload Bounds Test
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let raw = [0xabu8; 4096];
+        let payload = Bytes::from_slice(&env, &raw);
+        let len = risky_client.oversize_payload(&payload);
+        assert_eq!(len, 4096);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, payload)];
+
+        let summary = ExpectedSummary {
+            intent: "Pass a 4096-byte binary argument payload to test decoder/UI bounds"
+                .to_string(),
+            call_stack: std::vec!["RiskyContract.oversize_payload(payload)".to_string()],
+            authorizers: std::vec![],
+            state_effects: std::vec![
+                "Emit OversizePayloadProcessed event with payload_size = 4096".to_string(),
+            ],
+            risk_level: "medium".to_string(),
+            warnings: std::vec!["OVERSIZE_PAYLOAD".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "13_risky_oversize_payload",
+            "Risky Pattern: Oversize Argument Payload",
+            "[TEST-ONLY] Exercises large binary ScVal payload decoding and hardware display bounds",
+            &risky_id,
+            "oversize_payload",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("13_risky_oversize_payload.json".to_string(), fix));
+    }
+
+    // 14. Values Contract: CustomStruct with 4-Topic Event
+    {
+        let env = create_env();
+        let values_id = env.register(ValuesContract, ());
+        let values_client = ValuesContractClient::new(&env, &values_id);
+
+        let tag = Symbol::new(&env, "struct_fx");
+        let val = CustomStruct {
+            id: 42,
+            name: SorobanString::from_str(&env, "ClearSignPayload"),
+            payload: Bytes::from_slice(&env, b"scsk-v0.2"),
+        };
+
+        let echoed = values_client.echo_struct(&tag, &val);
+        assert_eq!(echoed, val);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, tag), to_scval(&env, val)];
+
+        let summary = ExpectedSummary {
+            intent: "Echo a CustomStruct UDT and emit a 4-topic Soroban contract event".to_string(),
+            call_stack: std::vec!["ValuesContract.echo_struct(tag, val)".to_string()],
+            authorizers: std::vec![],
+            state_effects: std::vec![
+                "Publish 4-topic StructEvent (values, struct, struct_fx, 42)".to_string(),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec![],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "14_values_struct_four_topic_event",
+            "Values & Events: Struct UDT and 4-Topic Event",
+            "Exercises ScVal::Map struct encoding, dynamic Bytes, and 4-topic event indexing",
+            &values_id,
+            "echo_struct",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("14_values_struct_four_topic_event.json".to_string(), fix));
+    }
+
+    // 15. Values Contract: Nested Map and Negative i128
+    {
+        let env = create_env();
+        let values_id = env.register(ValuesContract, ());
+        let values_client = ValuesContractClient::new(&env, &values_id);
+
+        let tag = Symbol::new(&env, "map_fx");
+        let mut inner = Map::new(&env);
+        inner.set(SorobanString::from_str(&env, "debit"), -500_i128);
+        inner.set(SorobanString::from_str(&env, "credit"), 1_250_i128);
+
+        let mut nested = Map::new(&env);
+        nested.set(Symbol::new(&env, "vault"), inner);
+
+        let echoed = values_client.echo_nested_map(&tag, &nested);
+        assert_eq!(echoed, nested);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, tag), to_scval(&env, nested)];
+
+        let summary = ExpectedSummary {
+            intent: "Echo nested Map<Symbol, Map<String, i128>> with signed balances".to_string(),
+            call_stack: std::vec!["ValuesContract.echo_nested_map(tag, val)".to_string()],
+            authorizers: std::vec![],
+            state_effects: std::vec![
+                "Publish 3-topic NestedMapEvent carrying nested ScVal::Map payload".to_string(),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec![],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "15_values_nested_map",
+            "Values & Events: Nested Map with Signed i128",
+            "Exercises nested ScVal::Map canonical key ordering and signed 128-bit integer decoding",
+            &values_id,
+            "echo_nested_map",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("15_values_nested_map.json".to_string(), fix));
+    }
+
+    // 16. Values Contract: 256-Bit Signed Integer (I256)
+    {
+        let env = create_env();
+        let values_id = env.register(ValuesContract, ());
+        let values_client = ValuesContractClient::new(&env, &values_id);
+
+        let tag = Symbol::new(&env, "i256_fx");
+        let val = I256::from_i128(&env, -8_888_888_888_888_888_888_i128);
+
+        let echoed = values_client.echo_i256(&tag, &val);
+        assert_eq!(echoed, val);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, tag), to_scval(&env, val)];
+
+        let summary = ExpectedSummary {
+            intent: "Echo a signed 256-bit integer (ScVal::I256) and emit 3-topic event"
+                .to_string(),
+            call_stack: std::vec!["ValuesContract.echo_i256(tag, val)".to_string()],
+            authorizers: std::vec![],
+            state_effects: std::vec![
+                "Publish 3-topic I256Event with negative 256-bit integer payload".to_string(),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec![],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "16_values_i256",
+            "Values & Events: Signed 256-bit Integer (I256)",
+            "Exercises Soroban ScVal::I256 four-word serialization and multi-topic event emission",
+            &values_id,
+            "echo_i256",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("16_values_i256.json".to_string(), fix));
     }
 
     // Build Manifest with SHA-256 for each file

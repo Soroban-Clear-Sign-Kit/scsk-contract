@@ -3,7 +3,7 @@
 use super::*;
 use ::proptest::prelude::*;
 use soroban_sdk::{
-    Env, String,
+    Address, Env, String,
     testutils::{Address as _, EnvTestConfig},
 };
 

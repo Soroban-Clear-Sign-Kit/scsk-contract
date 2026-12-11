@@ -1,0 +1,51 @@
+{
+  "scenario_id": "12_risky_in_place_wasm_upgrade",
+  "name": "Risky Pattern: In-Place Bytecode Upgrade",
+  "description": "[TEST-ONLY] Replaces contract executable Wasm via update_current_contract_wasm",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAd1cGdyYWRlAAAAAAEAAAANAAAAIDAMoKpmz072RNZXRenPC/fSTcIjLlYTB+V3TQqOkmdqAAAAAQAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAA+gAAAABAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAd1cGdyYWRlAAAAAAEAAAANAAAAIDAMoKpmz072RNZXRenPC/fSTcIjLlYTB+V3TQqOkmdqAAAAAAAAAAAAAAAA",
+  "auth_entries": [
+    {
+      "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      "credentials_type": "address",
+      "root_invocation": {
+        "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
+        "function": "upgrade",
+        "args": [
+          "300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a"
+        ],
+        "sub_invocations": []
+      },
+      "entry_xdr": "AAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAD6AAAAAEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAB3VwZ3JhZGUAAAAAAQAAAA0AAAAgMAygqmbPTvZE1ldF6c8L99JNwiMuVhMH5XdNCo6SZ2oAAAAA"
+    }
+  ],
+  "expected_events": [
+    {
+      "contract": "0000000000000000000000000000000000000000000000000000000000000002",
+      "topics": [
+        "contract_upgraded",
+        "contract:0000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "data": "300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a",
+      "event_xdr": "AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAEAAAAAAAAAAgAAAA8AAAARY29udHJhY3RfdXBncmFkZWQAAAAAAAASAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAADQAAACAwDKCqZs9O9kTWV0Xpzwv30k3CIy5WEwfld00KjpJnag=="
+    }
+  ],
+  "expected_summary": {
+    "intent": "Replace live contract WebAssembly bytecode in place",
+    "call_stack": [
+      "RiskyContract.upgrade(new_wasm_hash)"
+    ],
+    "authorizers": [
+      {
+        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        "scope": "Admin authorizes in-place update_current_contract_wasm"
+      }
+    ],
+    "state_effects": [
+      "Mutate contract instance executable bytecode to new Wasm hash"
+    ],
+    "risk_level": "blocked",
+    "warnings": [
+      "IN_PLACE_WASM_UPGRADE"
+    ]
+  }
+}
