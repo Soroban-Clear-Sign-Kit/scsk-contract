@@ -2,7 +2,7 @@
 
 ## Scope: Test Fixtures and Verification Contracts
 
-**Important Notice:** The smart contracts (`Forwarder`, `Token`) and scripts in this repository are designed exclusively as **test fixtures, benchmarks, and verification harnesses** for the **Soroban Clear-Sign Kit (SCSK)** decoding engine, authorization analyzers, and simulation diffing tools.
+**Important Notice:** The smart contracts (`Forwarder`, `CustomAccount`, `Token`, `RiskyContract`, `ValuesContract`) and scripts in this repository are designed exclusively as **test fixtures, benchmarks, and verification harnesses** for the **Soroban Clear-Sign Kit (SCSK)** decoding engine, authorization analyzers, and simulation diffing tools.
 
 - These contracts are **not intended for production deployment** or managing mainnet user funds.
 - Do not deploy or rely on these contracts on Stellar Mainnet.
@@ -26,7 +26,7 @@ We take the security of our verification toolchain seriously. If you discover a 
 
 ### Private Reporting Channel
 - **Please DO NOT report security vulnerabilities via public GitHub issues, discussions, or pull requests.**
-- Use **[GitHub Private Vulnerability Reporting](https://github.com/Soroban-Clear-Sign-Kit/SCSK-Contracts/security/advisories/new)** to submit your report confidentially.
+- Use **[GitHub Private Vulnerability Reporting](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/security/advisories/new)** to submit your report confidentially.
 - Alternatively, email the maintainers directly at: **security@clearsignkit.dev** with details and reproduction steps.
 
 ### What to Include

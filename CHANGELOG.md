@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
+- `feat(fixture)`: Upgraded `CustomAccount` to real on-chain Ed25519 signature verification (`env.crypto().ed25519_verify`), adding `init_account`, `account_signer`, and `AccountError::{NotInitialized, EmptyAuthContexts}` with real `ed25519-dalek` verification and rejection tests.
+- `feat(fixtures)`: Expanded deterministic XDR fixture suite from 7 to 16 scenarios covering all four contracts (`token`, `risky`, `values`, and `fixture`), plus lossless `ScVal::I256`, `ScVal::U256`, and `ScVal::Error` JSON encoding.
+- `feat(testnet)`: Added machine-readable deployment registry (`deployments/testnet.json`) and zero-dependency live read-only Soroban Testnet verifier (`scripts/verify-testnet.py`) checking RPC health, on-chain instance Wasm hashes, and simulated invocations.
+- `feat(demo)`: Added standalone fixture verification & clear-sign inspection CLI (`scripts/verify-fixtures.py` with `--check`, `--list`, `--inspect`, and `--decode-xdr`) and a <5-minute runnable walkthrough in `examples/quickstart-demo/README.md`.
+- `test(xdr,token,risky)`: Added `ReadXdr`/`WriteXdr` round-trip verification across all 16 fixtures, `proptest` fuzzing for `ScVal` XDR round-trips (256 cases), two new token admin property tests (`prop_clawback_conserves_supply`, `prop_deauthorized_account_isolation`), and 6 authorization/bounds failure-path tests in `contracts/risky` (101 total workspace tests).
+- `ci(security,release)`: Added `secret-scan` CI job (`scripts/check-secrets.py` CRC16 Stellar StrKey seed scanner + Gitleaks working-tree scan), fixture CLI gate in CI, checksummed release packager (`scripts/package-release.py`), and `.github/workflows/release.yml`.
+
+### Fixed
+- `fix(token)`: Enforced `set_authorized` account freeze across `transfer`, `transfer_from`, `mint`, `burn`, and `burn_from` (while keeping admin `clawback` permitted on frozen accounts); added previously documented `admin()` and `authorized()` view functions; enforced `decimals <= 18` and checked balance overflow; fixed `spend_allowance` on non-zero ledgers so missing allowances report `"insufficient allowance"` instead of `"expired allowance"` and zero-amount calls do not spuriously panic.
+- `chore(fixtures)`: Removed broken legacy TypeScript scripts (`fixtures/scripts/*`, dual lockfiles, `TODO` stubs) and stale `fixtures/testnet.example.json`.
+- `docs`: Corrected repository URLs/badges (`scsk-contract`), Rust 1.85+ / `stellar contract build` prerequisites, `CONTRIBUTING.md` broken link, `scripts/deploy-testnet.sh` token name, and added an honest Known Limitations & Non-Goals section.
+
+### Prior Foundation (included in `v0.2.0`)
 - `docs(architecture)`: Added comprehensive architecture documentation and contributor clean-clone walkthrough in `ARCHITECTURE.md`:
   - Detailed system objectives, contract architecture, and execution roles for `contracts/token`, `contracts/fixture`, `contracts/risky`, and `contracts/values`.
   - Documented fixture generation and integrity verification pipeline (`generator.rs`, JSON scenario outputs, and `manifest.json` SHA-256 checks).

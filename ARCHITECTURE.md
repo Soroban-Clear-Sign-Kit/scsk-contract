@@ -57,23 +57,25 @@ The repository contains four distinct contracts under [`contracts/`](contracts/)
 
 ### 2.1. `contracts/token` (SEP-41 Token Reference)
 - **Role**: Reference implementation of the [SEP-41 Token Interface](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0041.md).
-- **Interface**: Full compliance with `initialize`, `mint`, `set_admin`, `admin`, `set_authorized`, `authorized`, `allowance`, `approve`, `balance`, `transfer`, `transfer_from`, `burn`, `burn_from`, `decimals`, `name`, and `symbol`.
+- **Interface**: Full compliance with `initialize` (enforcing `decimals <= 18`), `mint`, `set_admin`, `admin`, `set_authorized` (enforced across transfers, mints, and burns while preserving admin `clawback`), `authorized`, `allowance`, `approve`, `balance`, `transfer`, `transfer_from`, `burn`, `burn_from`, `clawback`, `decimals`, `name`, and `symbol`.
 - **Storage Strategy**:
   - *Instance Storage*: Admin address, token decimals, name, and symbol. Automatically bumped on reads/writes using `INSTANCE_BUMP_AMOUNT` (7 days) and `INSTANCE_LIFETIME_THRESHOLD`.
-  - *Persistent Storage*: Account balances (`DataKey::Balance(Address)`) and allowances (`DataKey::Allowance(AllowanceDataKey)`). Automatically extended on access using `BALANCE_BUMP_AMOUNT` (30 days) and `BALANCE_LIFETIME_THRESHOLD`.
-- **Invariants**: Proptest-verified invariants:
+  - *Persistent Storage*: Account balances (`DataKey::Balance(Address)`), allowances (`DataKey::Allowance(AllowanceDataKey)`), and authorization state (`DataKey::State(Address)`). Automatically extended on access using `BALANCE_BUMP_AMOUNT` (30 days) and `BALANCE_LIFETIME_THRESHOLD`.
+- **Invariants**: Six `proptest`-verified invariants (256 cases each):
   - Conservation of total supply across arbitrary operations.
   - Balances never become negative.
   - Allowance never increases upon `transfer_from`.
   - Atomic state rollback on failed invocations.
+  - Admin `clawback` strictly conserves supply and rejects negative/excess amounts.
+  - Deauthorized accounts are isolated from user transfers/burns/mints while admin `clawback` remains permitted.
 - **Specification**: See [docs/SEP41-COMPLIANCE.md](docs/SEP41-COMPLIANCE.md).
 
 ### 2.2. `contracts/fixture` (Authorization Harness & Fixture Generator)
-- **Role**: Exercises the full spectrum of Soroban authorization semantics and generates reference test vectors.
+- **Role**: Exercises the full spectrum of Soroban authorization semantics and generates deterministic reference XDR test vectors across all four workspace contracts.
 - **Key Modules**:
   - `Forwarder`: Executes standard authorizations (`require_auth`), custom argument authorizations (`require_auth_for_args`), multi-level sub-invocation trees (depth 3+ via `chain_call` and `chain_step`), dual-depth authorization where the same address authorizes at multiple levels (`dual_depth_auth`), contract-to-contract authorization (`authorize_as_current_contract`), and user-defined types (UDTs) `Meta` and `Mode`.
-  - `CustomAccount`: Implements `CustomAccountInterface` with `__check_auth` to exercise smart contract wallet account authorization.
-  - `generator.rs`: Harness that executes scenarios, captures transaction envelope XDRs, authorization entries, and emitted event streams, writing deterministic JSON fixtures and `manifest.json`.
+  - `CustomAccount`: Implements `CustomAccountInterface` (`__check_auth`) with real on-chain Ed25519 signature verification (`env.crypto().ed25519_verify`), `init_account`, and `account_signer`.
+  - `generator.rs`: Harness that executes 16 scenarios across `Forwarder`, `CustomAccount`, `Token`, `RiskyContract`, and `ValuesContract`, captures transaction envelope XDRs, authorization entries, and emitted event streams, verifies lossless `ReadXdr`/`WriteXdr` round-trips, and writes deterministic JSON fixtures + `manifest.json`.
 - **Specification**: See [docs/SCENARIOS.md](docs/SCENARIOS.md) and [fixtures/README.md](fixtures/README.md).
 
 ### 2.3. `contracts/risky` (Risk Patterns & Protocol Bounds)
@@ -123,27 +125,23 @@ Follow these step-by-step instructions in a fresh checkout to verify your local 
 
 ### Step 1: Clone Repository & Enter Directory
 ```bash
-git clone https://github.com/Soroban-Clear-Sign-Kit/SCSK-Contracts.git
-cd SCSK-Contracts
+git clone https://github.com/Soroban-Clear-Sign-Kit/scsk-contract.git
+cd scsk-contract
 ```
 
 ### Step 2: Ensure Toolchain Prerequisites
-Verify Rust toolchain (1.80+) and add the Soroban WASM target:
+Verify Rust toolchain (**1.85+** for Rust edition 2024; `rust-toolchain.toml` pins `1.97.1`) and add the Soroban WASM target:
 ```bash
 rustup target add wasm32v1-none
 ```
-Verify Stellar CLI (v22+) is installed:
+Verify Stellar CLI (v22+, tested with v27.1.0) is installed:
 ```bash
 stellar --version
 ```
 *(If Stellar CLI is not installed, install it following [Stellar CLI Documentation](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli).)*
 
-### Step 3: Build Smart Contracts
-Compile all four contracts in release mode:
-```bash
-cargo build --target wasm32v1-none --release
-```
-Or build via the Stellar CLI:
+### Step 3: Build Optimized Smart Contracts
+Compile and optimize all four contracts using Stellar CLI (which runs `wasm-opt` to meet the configured size budgets):
 ```bash
 stellar contract build
 ```
@@ -161,29 +159,31 @@ python scripts/check-size-budget.py
 Expected output: All 4 WASM files pass within their allowed thresholds.
 
 ### Step 5: Run the Complete Test Suite
-Execute all unit tests, property tests, and scenario tests:
+Execute all unit tests, property tests, XDR round-trip tests, and scenario tests:
 ```bash
 cargo test
 ```
-This runs:
-- 13 fixture tests and scenario generator verification
-- 8 risky contract pattern and bounds tests
-- 44 SEP-41 token compliance and proptest invariant tests
+This runs 101 tests:
+- 18 fixture tests (including Ed25519 `CustomAccount`, XDR round-trip `proptest`, and 16-fixture determinism verification)
+- 14 risky contract pattern, bounds, and authorization failure tests
+- 51 SEP-41 token compliance, authorization enforcement, and 6 `proptest` invariant tests
 - 18 values contract type and event roundtrip tests
 
 ### Step 6: Regenerate & Verify Test Fixtures
-Run the deterministic fixture generator and verify that zero diffs are produced:
+Run the deterministic fixture generator, confirm zero git diffs, and validate via the standalone CLI:
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
 git diff --exit-code fixtures/
+python scripts/verify-fixtures.py --check --decode-xdr
 ```
-Zero output indicates that all generated JSON fixtures and `manifest.json` match the repository's committed artifacts exactly.
+Zero diff and all 16 `PASS` lines indicate that generated JSON fixtures, base64 XDRs, and `manifest.json` match the repository bit-for-bit.
 
-### Step 7: Linting and Code Formatting
-Verify that all code complies with style guidelines and Clippy lints:
+### Step 7: Linting, Secret Scanning, and Live Testnet Verification
 ```bash
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
+python scripts/check-secrets.py
+python scripts/verify-testnet.py
 ```
 
 ---

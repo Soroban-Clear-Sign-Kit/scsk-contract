@@ -1,63 +1,86 @@
-# Soroban Clear-Sign Kit - Smart Contracts (`SCSK-Contracts`)
+# Soroban Clear-Sign Kit — Smart Contracts (`scsk-contract`)
 
-[![CI](https://github.com/Soroban-Clear-Sign-Kit/SCSK-Contracts/actions/workflows/ci.yml/badge.svg)](https://github.com/Soroban-Clear-Sign-Kit/SCSK-Contracts/actions/workflows/ci.yml)
+[![CI](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-`SCSK-Contracts` provides canonical Soroban smart contracts, authorization harnesses, risk-pattern baselines, and deterministically generated test fixtures for the **Soroban Clear-Sign Kit (SCSK)**.
+`scsk-contract` provides canonical Soroban smart contracts, authorization harnesses, risk-pattern baselines, and deterministically generated XDR test fixtures for the **Soroban Clear-Sign Kit (SCSK)**.
 
-These contracts and test vectors serve as the foundational reference suite used to benchmark and verify client-side transaction decoders, hardware wallet signers, authorization tree visualizers, and simulation diffing engines across the Stellar and Soroban ecosystems.
+These contracts and test vectors serve as the foundational reference suite used to benchmark and verify client-side transaction decoders (such as [`@clearsign/core`](https://github.com/Soroban-Clear-Sign-Kit/scsk-backend)), React clear-sign UI previews ([`@clearsign/react`](https://github.com/Soroban-Clear-Sign-Kit/scsk-frontend)), hardware wallet signers, authorization tree visualizers, and simulation diffing engines across the Stellar and Soroban ecosystems.
+
+---
+
+## 5-Minute End-to-End Demo
+
+Want to verify all 16 XDR fixtures, inspect a high-risk `i128::MAX` approval tree, and simulate live calls against the deployed Stellar Testnet contracts in under 5 minutes (no funded wallet or secret key required)?
+
+👉 Follow [**examples/quickstart-demo/README.md**](examples/quickstart-demo/README.md)
+
+```bash
+python scripts/verify-fixtures.py --check --decode-xdr
+python scripts/verify-fixtures.py --inspect 10_risky_unlimited_approve
+python scripts/verify-testnet.py
+```
 
 ---
 
 ## Project Map & Documentation
 
-```
+```text
 .
-├── ARCHITECTURE.md          # System architecture, contract purposes, and clean-clone walkthrough
-├── CHANGELOG.md             # Project release and change history (Keep a Changelog)
-├── CONTRIBUTING.md          # Contributor guidelines, development workflow, and PR rules
-├── Cargo.toml               # Workspace configuration and dependencies
-├── size-budget.json         # Per-contract bytecode size budgets and enforcement thresholds
+├── ARCHITECTURE.md            # System architecture, contract roles, and clean-clone walkthrough
+├── CHANGELOG.md               # Release history (Keep a Changelog)
+├── CONTRIBUTING.md            # Contributor guidelines, workflow, and PR rules
+├── Cargo.toml                 # Rust workspace configuration (soroban-sdk 27)
+├── rust-toolchain.toml        # Pinned Rust toolchain (1.97.1 + wasm32v1-none)
+├── size-budget.json           # Per-contract optimized WASM size budgets
 ├── contracts/
-│   ├── fixture/             # Authorization harness, sub-invocation trees, and fixture generator
-│   ├── risky/               # [TEST-ONLY] Benign contracts demonstrating risky patterns and bounds
-│   ├── token/               # SEP-41 token reference implementation with invariant testing
-│   └── values/              # ScVal value types and multi-topic event testing suite
+│   ├── fixture/               # Forwarder auth harness, Ed25519 CustomAccount, fixture generator
+│   ├── risky/                 # [TEST-ONLY] Benign contracts demonstrating risky patterns & bounds
+│   ├── token/                 # SEP-41 token reference implementation + 6 proptest invariants
+│   └── values/                # 17 ScVal value types and 3-4 topic event testing suite
+├── deployments/
+│   └── testnet.json           # Machine-readable Stellar Testnet contract registry & probe checks
 ├── docs/
-│   ├── ARCHITECTURE.md      # System architecture & contributor walkthrough link
-│   ├── DEPLOYMENTS.md       # Verifiable testnet deployment addresses, hashes, and CLI queries
-│   ├── RISK-PATTERNS.md     # Risk pattern catalog, detection heuristics, and mitigation guidance
-│   ├── SCENARIOS.md         # Authorization scenario catalog and invocation tree structures
-│   ├── SEP41-COMPLIANCE.md  # SEP-41 interface compliance matrix and proptest invariants
-│   └── VALUES-TYPES.md      # Soroban ScVal and multi-topic event coverage matrix
+│   ├── DEPLOYMENTS.md         # Live Testnet contract IDs, Wasm hashes, and CLI verification
+│   ├── RISK-PATTERNS.md       # Risk pattern catalog, detection heuristics, and mitigations
+│   ├── SCENARIOS.md           # Authorization scenario catalog and invocation trees
+│   ├── SEP41-COMPLIANCE.md    # SEP-41 interface compliance matrix and proptest invariants
+│   └── VALUES-TYPES.md        # Soroban ScVal and multi-topic event coverage matrix
+├── examples/
+│   └── quickstart-demo/       # <5-minute runnable E2E demo with expected terminal outputs
 ├── fixtures/
-│   ├── README.md            # Fixture manifest schemas, scenario formats, and regeneration rules
-│   ├── manifest.json        # Integrity manifest containing SHA-256 hashes of all fixtures
-│   └── *.json               # Deterministic scenario fixtures (unsigned XDR, auths, events)
+│   ├── README.md              # Fixture manifest schema, scenario catalog, and CLI usage
+│   ├── manifest.json          # Integrity manifest with SHA-256 hashes of all 16 fixtures
+│   └── *.json                 # 16 deterministic scenario fixtures across all 4 contracts
 └── scripts/
-    ├── check-size-budget.py # WASM bytecode size budget enforcement script
-    └── deploy-testnet.sh    # Testnet deployment automation script
+    ├── check-secrets.py       # Stellar StrKey secret-seed (CRC16) & PEM key scanner
+    ├── check-size-budget.py   # Optimized WASM bytecode size budget checker
+    ├── deploy-testnet.sh      # Testnet deployment automation (env-var keys only)
+    ├── package-release.py     # Checksummed WASM + fixtures release tarball packager
+    ├── verify-fixtures.py     # Zero-dependency fixture SHA-256, schema, & XDR inspector CLI
+    └── verify-testnet.py      # Read-only live Soroban Testnet RPC & contract verifier
 ```
 
 ### Key Documentation Links
 
 | Resource | Description |
 | :--- | :--- |
-| [**Architecture & Walkthrough**](ARCHITECTURE.md) | Comprehensive system architecture, contract purposes, fixture generation pipeline, and new contributor clean-clone walkthrough. |
-| [**SEP-41 Token Compliance**](docs/SEP41-COMPLIANCE.md) | Interface mapping, property-based invariants, event formats, and TTL management for `contracts/token`. |
-| [**Authorization Scenarios**](docs/SCENARIOS.md) | In-depth breakdown of standard, custom args, multi-level, and custom account auth scenarios in `contracts/fixture`. |
-| [**Risk Patterns Catalog**](docs/RISK-PATTERNS.md) | Reference catalog of high-risk patterns, bounds testing, analyzer heuristics, and safe alternatives in `contracts/risky`. |
-| [**Value Types & Events**](docs/VALUES-TYPES.md) | Full coverage matrix of all Soroban `ScVal` types, compound structures, and multi-topic event streams in `contracts/values`. |
-| [**Testnet Deployments**](docs/DEPLOYMENTS.md) | Live testnet contract IDs, Wasm bytecode hashes, deployment dates, and read-only verification commands. |
-| [**Test Fixtures Suite**](fixtures/README.md) | Schema specifications for `manifest.json` and scenario files, alongside reproducibility verification instructions. |
-| [**Contributing Guide**](CONTRIBUTING.md) | Development standards, Git hygiene, PR requirements, and conventional commit guidelines. |
-| [**Changelog**](CHANGELOG.md) | Complete historical record of additions, enhancements, and fixes in Keep a Changelog format. |
+| [**5-Minute E2E Demo**](examples/quickstart-demo/README.md) | Runnable end-to-end verification of offline XDR fixtures and live Stellar Testnet contracts with expected outputs. |
+| [**Architecture & Walkthrough**](ARCHITECTURE.md) | System architecture, contract responsibilities, fixture pipeline, and clean-clone contributor walkthrough. |
+| [**SEP-41 Token Compliance**](docs/SEP41-COMPLIANCE.md) | Interface mapping, authorization enforcement, property-based invariants, events, and TTL management for `contracts/token`. |
+| [**Authorization Scenarios**](docs/SCENARIOS.md) | Breakdown of standard, custom-args, 3-level chain, dual-depth, contract delegation, and Ed25519 `CustomAccount` scenarios. |
+| [**Risk Patterns Catalog**](docs/RISK-PATTERNS.md) | Reference catalog of high-risk patterns, bounds tests, analyzer heuristics, and safe alternatives in `contracts/risky`. |
+| [**Value Types & Events**](docs/VALUES-TYPES.md) | Coverage matrix of Soroban `ScVal` types, compound UDTs, and 3-4 topic event streams in `contracts/values`. |
+| [**Testnet Deployments**](docs/DEPLOYMENTS.md) | Live Stellar Testnet contract IDs, Wasm hashes, and read-only verification commands. |
+| [**Test Fixtures Suite**](fixtures/README.md) | Schema specifications for `manifest.json` and all 16 scenario fixtures, plus `verify-fixtures.py` usage. |
+| [**Contributing Guide**](CONTRIBUTING.md) | Development standards, Git hygiene, PR checklist, and conventional commit guidelines. |
+| [**Changelog**](CHANGELOG.md) | Complete release and change history in Keep a Changelog format. |
 
 ---
 
 > [!WARNING]
 > **TEST-ONLY CONTRACTS**:
-> Contracts in [`contracts/risky/`](contracts/risky/) (and all associated fixtures) are strictly **TEST-ONLY**. They implement patterns intentionally designed to trigger analyzer warnings and wallet risk heuristics (such as unlimited allowances, single-step admin transfers, in-place bytecode upgrades, very large transfers, and protocol bounds stress tests). Never deploy or use these contracts in production environments. See [`docs/RISK-PATTERNS.md`](docs/RISK-PATTERNS.md) for full descriptions.
+> Contracts in [`contracts/risky/`](contracts/risky/) (and their associated fixtures `10_`–`13_`) are strictly **TEST-ONLY**. They implement patterns intentionally designed to trigger analyzer warnings and wallet risk heuristics (unlimited `i128::MAX` approvals, fresh spenders, single-step admin transfers, in-place bytecode upgrades, very large transfers, and protocol bounds stress tests). Never deploy or use these contracts in production. See [`docs/RISK-PATTERNS.md`](docs/RISK-PATTERNS.md).
 
 ---
 
@@ -65,59 +88,75 @@ These contracts and test vectors serve as the foundational reference suite used 
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/) and `cargo` (v1.80+)
+- [Rust](https://www.rust-lang.org/) and `cargo` (**v1.85+** for Rust edition 2024; `rust-toolchain.toml` pins **1.97.1**)
 - `wasm32v1-none` target (`rustup target add wasm32v1-none`)
-- [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (v22+)
-- Python 3 (for size budget verification)
+- [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (**v22+**, tested with **v27.1.0** matching `soroban-sdk = "27"`)
+- Python **3.10+** (standard library only — used for budget, fixture, secret, and testnet scripts)
 
-### Build Contracts
+### Build Optimized Contracts & Check Size Budgets
 
-Compile all contracts to optimized Soroban WASM targets:
-```bash
-cargo build --target wasm32v1-none --release
-```
-Or build via the Stellar CLI:
+Use `stellar contract build` to compile and optimize (`wasm-opt`) all four contracts for Soroban:
+
 ```bash
 stellar contract build
-```
-
-Verify that compiled bytecode complies with configured size limits:
-```bash
 python scripts/check-size-budget.py
 ```
 
-### Run Tests
+*(Note: raw `cargo build --target wasm32v1-none --release` compiles without `stellar-cli`'s post-build `wasm-opt` pass, so unoptimized `token.wasm` and `values.wasm` exceed the optimized size thresholds in [`size-budget.json`](size-budget.json).)*
 
-Execute unit tests, property tests, and scenario tests:
+### Run Full Test Suite (Unit, Property, & XDR Round-Trip Tests)
+
 ```bash
 cargo test
 ```
 
+Executes 101 tests across all four crates (including 7 `proptest` suites × 256 randomized cases each and full `ReadXdr`/`WriteXdr` round-trip verification of all 16 fixtures).
+
 ### Regenerate & Verify Fixtures
 
-Deterministically regenerate all scenario fixtures in `fixtures/` and assert zero git diff:
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
 git diff --exit-code fixtures/
+python scripts/verify-fixtures.py --check --decode-xdr
 ```
 
-For the complete clean-clone step-by-step contributor walkthrough, see [**ARCHITECTURE.md**](ARCHITECTURE.md#4-clean-clone-contributor-walkthrough).
+### Consuming Prebuilt Artifacts (GitHub Releases)
+
+Non-Rust consumers (TypeScript decoders, wallets, CI suites) can download versioned, checksummed tarballs containing all four optimized `.wasm` files, all 16 `fixtures/*.json` + `manifest.json`, and `deployments/testnet.json` directly from [GitHub Releases](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases):
+
+```bash
+curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.2.0/scsk-contract-v0.2.0.tar.gz
+curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.2.0/scsk-contract-v0.2.0.tar.gz.sha256
+sha256sum -c scsk-contract-v0.2.0.tar.gz.sha256
+tar -xzf scsk-contract-v0.2.0.tar.gz
+```
 
 ---
 
 ## Deployments
 
-All contracts are deployed and verified on Stellar Testnet. For deployed contract addresses, Wasm bytecode hashes, deployment dates, and read-only verification CLI commands, see:
+All four contracts are deployed and live on Stellar Testnet. See [**docs/DEPLOYMENTS.md**](docs/DEPLOYMENTS.md) and [`deployments/testnet.json`](deployments/testnet.json), or verify them live with:
 
-👉 [**docs/DEPLOYMENTS.md**](docs/DEPLOYMENTS.md)
+```bash
+python scripts/verify-testnet.py
+```
 
-Deployments can be reproduced using [`scripts/deploy-testnet.sh`](scripts/deploy-testnet.sh) with a testnet secret key supplied via environment variable:
+To deploy fresh instances to testnet using a secret key supplied strictly via environment variable:
 
 ```bash
 export DEPLOYER_SECRET_KEY="S..."
 export ADMIN_ADDRESS="G..."
 ./scripts/deploy-testnet.sh
 ```
+
+---
+
+## Known Limitations & Non-Goals
+
+- **Test & benchmark scope only:** None of these contracts are audited for or intended for Stellar Mainnet production use.
+- **Offline fixture addresses vs. live accounts:** Offline fixtures generated from `soroban_sdk::Env::default()` use deterministic test contract addresses (`C...`) and unsigned `TransactionV1Envelope` placeholders (`fee: 100`, `seq_num: 1`) so output is 100% reproducible without network state. Live `G...` Ed25519 account testing is performed against Stellar Testnet (`scripts/verify-testnet.py`) and in unit tests (`CustomAccount` Ed25519 verification).
+- **Testnet `v0.2.0` bytecode sync:** Live Testnet contracts deployed on 2026-11-05 (`v0.1.x`) are verified active; `values` and `risky` match `v0.2.0` local builds bit-for-bit, while `token` and `fixture` received `v0.2.0` hardening updates (`set_authorized` enforcement, `admin()`/`authorized()` getters, Ed25519 `CustomAccount`) and await maintainer re-deployment to testnet.
+- **Single-operation envelopes & remaining roadmap:** Current fixtures cover single-operation `InvokeHostFunction` envelopes; multi-party atomic swaps, custom `#[contracterror]`/`Result` types, fee-on-transfer risk patterns, SAC vs. SEP-41 parity fixtures, and multi-op/fee-bump envelopes are tracked as open [GitHub Issues](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/issues).
 
 ---
 

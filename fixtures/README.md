@@ -10,10 +10,19 @@ These fixtures serve as the canonical reference data for verifying Soroban Clear
 
 The fixtures in this directory are generated deterministically using the test generator in `contracts/fixture/src/generator.rs`. All transaction envelopes, authorization credentials, event streams, and cryptographic hashes are derived without relying on external network requests or random seeds.
 
-To regenerate and verify all fixtures locally:
+To regenerate and verify all 16 fixtures locally:
 
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
+python scripts/verify-fixtures.py --check --decode-xdr
+```
+
+For non-Rust integrators, [`scripts/verify-fixtures.py`](../scripts/verify-fixtures.py) requires only Python 3.10+ standard library:
+
+```bash
+python scripts/verify-fixtures.py --list
+python scripts/verify-fixtures.py --inspect 10_risky_unlimited_approve
+python scripts/verify-fixtures.py --check --decode-xdr
 ```
 
 In CI, any divergence between committed test data and freshly generated fixtures triggers an immediate build failure via:
@@ -21,6 +30,7 @@ In CI, any divergence between committed test data and freshly generated fixtures
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
 git diff --exit-code fixtures/
+python3 scripts/verify-fixtures.py --check --decode-xdr
 ```
 
 ---
@@ -147,13 +157,22 @@ Each scenario file contains an unsigned transaction envelope, authorization tree
 
 ## Scenario Catalog
 
-| File | Scenario ID | Name | Depth | Risk Level |
-| :--- | :--- | :--- | :---: | :---: |
-| `01_standard_require_auth.json` | `01_standard_require_auth` | Standard Authorization: `require_auth` | 2 | `low` |
-| `02_custom_args_auth.json` | `02_custom_args_auth` | Custom Arguments Authorization: `require_auth_for_args` | 2 | `low` |
-| `03_three_level_chain.json` | `03_three_level_chain` | 3+ Level Sub-Invocation Chain | 3 | `medium` |
-| `04_dual_depth_auth.json` | `04_dual_depth_auth` | Same Address at Multiple Depths | 2 | `low` |
-| `05_contract_delegation.json` | `05_contract_delegation` | Contract-to-Contract Delegation | 1 (User), In-VM (Contract) | `review` |
-| `06_custom_smart_account_auth.json` | `06_custom_smart_account_auth` | Custom Smart Account Authorization | 2 | `low` |
-| `07_forward_with_meta.json` | `07_forward_with_meta` | Forwarding with Custom Types (Struct & Enum) | 2 | `low` |
+| File | Scenario ID | Contract | Name | Risk Level |
+| :--- | :--- | :--- | :--- | :---: |
+| `01_standard_require_auth.json` | `01_standard_require_auth` | `fixture` | Standard Authorization: `require_auth` | `low` |
+| `02_custom_args_auth.json` | `02_custom_args_auth` | `fixture` | Custom Arguments Authorization: `require_auth_for_args` | `low` |
+| `03_three_level_chain.json` | `03_three_level_chain` | `fixture` | 3+ Level Sub-Invocation Chain | `medium` |
+| `04_dual_depth_auth.json` | `04_dual_depth_auth` | `fixture` | Same Address at Multiple Depths | `low` |
+| `05_contract_delegation.json` | `05_contract_delegation` | `fixture` | Contract-to-Contract Delegation | `review` |
+| `06_custom_smart_account_auth.json` | `06_custom_smart_account_auth` | `fixture` | Custom Smart Account Authorization | `low` |
+| `07_forward_with_meta.json` | `07_forward_with_meta` | `fixture` | Forwarding with Custom Types (Struct & Enum) | `low` |
+| `08_sep41_transfer_from.json` | `08_sep41_transfer_from` | `token` | SEP-41 Token: Delegated `transfer_from` | `low` |
+| `09_sep41_admin_clawback.json` | `09_sep41_admin_clawback` | `token` | SEP-41 Token: Admin Clawback on Frozen Account | `review` |
+| `10_risky_unlimited_approve.json` | `10_risky_unlimited_approve` | `risky` | Risky Pattern: Unlimited Approval (`i128::MAX`) | `blocked` |
+| `11_risky_single_step_set_admin.json` | `11_risky_single_step_set_admin` | `risky` | Risky Pattern: Single-Step Admin Transfer | `blocked` |
+| `12_risky_in_place_wasm_upgrade.json` | `12_risky_in_place_wasm_upgrade` | `risky` | Risky Pattern: In-Place Bytecode Upgrade | `blocked` |
+| `13_risky_oversize_payload.json` | `13_risky_oversize_payload` | `risky` | Risky Pattern: Oversize Argument Payload (4096 B) | `medium` |
+| `14_values_struct_four_topic_event.json` | `14_values_struct_four_topic_event` | `values` | Values & Events: Struct UDT and 4-Topic Event | `low` |
+| `15_values_nested_map.json` | `15_values_nested_map` | `values` | Values & Events: Nested Map with Signed `i128` | `low` |
+| `16_values_i256.json` | `16_values_i256` | `values` | Values & Events: Signed 256-bit Integer (`I256`) | `low` |
 

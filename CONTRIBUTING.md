@@ -10,13 +10,13 @@ This repository contains Soroban smart contracts and fixtures used to test, veri
 
 Before contributing, ensure your environment meets the prerequisites:
 
-- **Rust and cargo**: Version 1.80+ ([Install Rust](https://www.rust-lang.org/tools/install))
+- **Rust and cargo**: Version 1.85+ for Rust edition 2024 ([Install Rust](https://www.rust-lang.org/tools/install); `rust-toolchain.toml` pins `1.97.1`)
 - **WASM Target**: `wasm32v1-none`
   ```bash
   rustup target add wasm32v1-none
   ```
-- **Stellar CLI**: Version 22+ ([Install Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli))
-- **Node.js & pnpm** (for fixture capture/mutation scripts in `fixtures/scripts`): Node.js v18+ and pnpm v9+
+- **Stellar CLI**: Version 22+ (tested with v27.1.0; [Install Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli))
+- **Python 3.10+** (standard library only, used by verification and packaging scripts in `scripts/`)
 
 ---
 
@@ -25,11 +25,7 @@ Before contributing, ensure your environment meets the prerequisites:
 Always verify that your code compiles, passes tests, and satisfies linting before submitting a pull request:
 
 ### Build Contracts
-Build optimized release WASM binaries for the Soroban target:
-```bash
-cargo build --target wasm32v1-none --release
-```
-Or build using Stellar CLI (which also optimizes and strips contract bytecode):
+Build optimized and stripped release WASM binaries for Soroban using Stellar CLI:
 ```bash
 stellar contract build
 ```
@@ -37,7 +33,7 @@ stellar contract build
 ### WASM Size Budgets
 Soroban smart contracts are subject to on-chain size limits and resource fees. To ensure contracts remain lightweight and prevent regression bloat, this repository enforces a size budget for each compiled and optimized `.wasm` binary:
 
-- **Budget Configuration**: Tracked in [`size-budget.json`](file:///size-budget.json), initialized at the baseline optimized size + 10% headroom.
+- **Budget Configuration**: Tracked in [`size-budget.json`](size-budget.json), initialized at the baseline optimized size + 10% headroom.
 - **Verification Script**: Run the verification script after building:
   ```bash
   python scripts/check-size-budget.py

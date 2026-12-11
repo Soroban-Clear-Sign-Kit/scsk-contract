@@ -25,11 +25,13 @@ Every public function defined in the SEP-41 interface is implemented, enforced w
 
 | Function | Signature | Primary Unit Test | Edge Case Tests |
 | :--- | :--- | :--- | :--- |
-| **`initialize`** | `initialize(env: Env, admin: Address, decimals: u32, name: String, symbol: String)` | `test::setup` | `test::test_initialize_twice` |
-| **`mint`** | `mint(env: Env, to: Address, amount: i128)` | `test::test_token_flow` | `test::test_mint_without_admin_auth`<br>`test::test_negative_amount_mint` |
-| **`clawback`** | `clawback(env: Env, from: Address, amount: i128)` | `test::test_token_flow` | `test::test_negative_amount_clawback` |
+| **`initialize`** | `initialize(env: Env, admin: Address, decimals: u32, name: String, symbol: String)` | `test::setup` | `test::test_initialize_twice`<br>`test::test_initialize_rejects_excessive_decimals` |
+| **`mint`** | `mint(env: Env, to: Address, amount: i128)` | `test::test_token_flow` | `test::test_mint_without_admin_auth`<br>`test::test_negative_amount_mint`<br>`test::test_mint_overflow_panics` |
+| **`clawback`** | `clawback(env: Env, from: Address, amount: i128)` | `test::test_token_flow` | `test::test_negative_amount_clawback`<br>`test::test_deauthorized_account_restrictions_and_clawback` |
 | **`set_admin`** | `set_admin(env: Env, new_admin: Address)` | `test::test_set_admin` | Requires current admin authorization |
-| **`set_authorized`** | `set_authorized(env: Env, id: Address, authorize: bool)` | `test::test_set_authorized` | Requires admin authorization |
+| **`admin`** | `admin(env: Env) -> Address` | `test::test_set_admin` | Verified before and after `set_admin` |
+| **`set_authorized`** | `set_authorized(env: Env, id: Address, authorize: bool)` | `test::test_set_authorized` | `test::test_deauthorized_account_restrictions_and_clawback` |
+| **`authorized`** | `authorized(env: Env, id: Address) -> bool` | `test::test_set_authorized` | Defaults to `true`; enforced on transfer, transfer_from, mint, burn, burn_from |
 
 ---
 
@@ -128,4 +130,6 @@ In addition to hand-written unit tests, `contracts/token` is verified with prope
 | **Non-Negative Balances** | `prop_balances_never_go_negative` | 256 | No sequence of operations (including negative amounts or amounts exceeding balance) can ever result in negative account balances. |
 | **Non-Increasing Allowance** | `prop_allowance_never_increases_on_transfer_from` | 256 | Invoking `transfer_from` never increases allowance; on success it decrements by exact amount, and on failure allowance remains unchanged. |
 | **Failed Call Atomicity** | `prop_failed_calls_leave_state_unchanged` | 256 | Any failed or reverted contract call leaves all balances and allowances strictly identical to pre-call snapshots. |
+| **Clawback Supply Conservation** | `prop_clawback_conserves_supply` | 256 | Admin `clawback` strictly decreases total supply by exact succeeded amounts while rejecting negative or excessive clawbacks atomically. |
+| **Deauthorized Account Isolation** | `prop_deauthorized_account_isolation` | 256 | Accounts frozen via `set_authorized(id, false)` cannot transfer, receive, mint, burn, or spend allowances while admin `clawback` remains allowed. |
 

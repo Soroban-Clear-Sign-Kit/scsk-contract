@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thank you for reporting an issue! Please check existing issues first to avoid duplicates.
-        **Note:** For security vulnerabilities, please consult [SECURITY.md](https://github.com/Soroban-Clear-Sign-Kit/SCSK-Contracts/blob/main/SECURITY.md) and report privately.
+        **Note:** For security vulnerabilities, please consult [SECURITY.md](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/blob/main/SECURITY.md) and report privately.
   - type: textarea
     id: description
     attributes:
@@ -41,9 +41,9 @@ body:
       description: Rust version, Stellar CLI version, soroban-sdk version, OS, etc.
       placeholder: |
         - OS: Windows / macOS / Linux
-        - Rust version: 1.80+
-        - soroban-sdk version: 27.0.6
-        - stellar-cli version: 22+
+        - Rust version: 1.85+ (pinned: 1.97.1)
+        - soroban-sdk version: 27
+        - stellar-cli version: 27+
     validations:
       required: false
   - type: textarea
