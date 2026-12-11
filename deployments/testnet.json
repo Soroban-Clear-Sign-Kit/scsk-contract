@@ -1,0 +1,56 @@
+{
+  "network": "testnet",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "rpc_url": "https://soroban-testnet.stellar.org",
+  "source_account": "GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX",
+  "deployed_date": "2026-11-05",
+  "deployed_revision": "v0.1.x",
+  "contracts": {
+    "token": {
+      "contract_id": "CBS3VZCJOUIL3XS7B5P2DAHKN27XUCFXJTCVPXOF3U5OXBQLJNJDBQDB",
+      "wasm_hash": "2a1a59c78029e11f7db568b2161424dda99f298049cd1a05c90f9329d7f3f21d",
+      "wasm_path": "target/wasm32v1-none/release/token.wasm",
+      "v0_2_bytecode_updated": true,
+      "read_checks": [
+        { "args": ["name"], "expected_substring": "SCSK Token" },
+        { "args": ["symbol"], "expected_substring": "SCSK" },
+        { "args": ["decimals"], "expected_substring": "7" }
+      ]
+    },
+    "values": {
+      "contract_id": "CDCKMUH7PKJBTPWSYYO6PJTEGYIMF67KJY6XQN56NOSVUDWNK4TVRJH4",
+      "wasm_hash": "07ac3a93126419b5d5bbfb01b4eb6d00ed5d69909b1ee7635031a9f634cd4af1",
+      "wasm_path": "target/wasm32v1-none/release/values.wasm",
+      "v0_2_bytecode_updated": false,
+      "read_checks": [
+        {
+          "args": ["echo_string", "--tag", "verify", "--val", "hello"],
+          "expected_substring": "\"hello\""
+        },
+        {
+          "args": ["echo_i128", "--tag", "verify", "--val", "-42"],
+          "expected_substring": "\"-42\""
+        }
+      ]
+    },
+    "risky": {
+      "contract_id": "CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5",
+      "wasm_hash": "7f8443c5e6053695b957d8b7bcbbd4abef9d67139986ef330dddcfb59a13e506",
+      "wasm_path": "target/wasm32v1-none/release/risky.wasm",
+      "v0_2_bytecode_updated": false,
+      "read_checks": [
+        {
+          "args": ["get_admin"],
+          "expected_substring": "GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX"
+        }
+      ]
+    },
+    "fixture": {
+      "contract_id": "CCE4BZWIBMRGK5HPZMKN3BFOV4AKRG4PRYRTFMCDYQYWUXFSLOREBLIB",
+      "wasm_hash": "300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a",
+      "wasm_path": "target/wasm32v1-none/release/fixture.wasm",
+      "v0_2_bytecode_updated": true,
+      "read_checks": []
+    }
+  }
+}

@@ -9,5 +9,5 @@ target
 node_modules/
 .env
 dist/
-testnet.json
+/testnet.json
 fixtures/testnet.json
