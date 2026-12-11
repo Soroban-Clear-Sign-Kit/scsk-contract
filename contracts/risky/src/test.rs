@@ -247,3 +247,62 @@ fn test_deeply_nested_structure() {
         ]
     );
 }
+
+#[test]
+#[should_panic(expected = "admin not initialized")]
+fn test_get_admin_before_init_panics() {
+    let env = Env::default();
+    let contract_id = env.register(RiskyContract, ());
+    let client = RiskyContractClient::new(&env, &contract_id);
+    client.get_admin();
+}
+
+#[test]
+#[should_panic]
+fn test_set_admin_fails_without_admin_auth() {
+    let f = setup_fixture();
+    let new_admin = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.client.set_admin(&new_admin);
+}
+
+#[test]
+#[should_panic]
+fn test_upgrade_fails_without_admin_auth() {
+    let f = setup_fixture();
+    let wasm = Bytes::from_slice(&f.env, DUMMY_UPGRADE_WASM);
+    let wasm_hash = f.env.deployer().upload_contract_wasm(wasm);
+    f.env.set_auths(&[]);
+    f.client.upgrade(&wasm_hash);
+}
+
+#[test]
+#[should_panic]
+fn test_unlimited_approve_fails_without_owner_auth() {
+    let f = setup_fixture();
+    f.env.set_auths(&[]);
+    f.client
+        .unlimited_approve(&f.token_address, &f.user, &f.spender, &1_000);
+}
+
+#[test]
+#[should_panic]
+fn test_large_transfer_fails_without_sender_auth() {
+    let f = setup_fixture();
+    f.sac_client.mint(&f.user, &1_000);
+    let recipient = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.client
+        .large_transfer(&f.token_address, &f.user, &recipient, &1_000);
+}
+
+#[test]
+fn test_deeply_nested_structure_saturates_without_overflow() {
+    let f = setup_fixture();
+    let inner = vec![&f.env, u32::MAX, 100u32];
+    let l3 = vec![&f.env, inner];
+    let l2 = vec![&f.env, l3];
+    let levels = vec![&f.env, l2];
+
+    assert_eq!(f.client.deeply_nested_structure(&levels), u32::MAX);
+}

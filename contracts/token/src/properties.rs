@@ -294,4 +294,82 @@ proptest! {
         prop_assert_eq!(client.allowance(&users[1], &users[2]), snap_a12);
         prop_assert_eq!(client.allowance(&users[2], &users[0]), snap_a20);
     }
+
+    /// Property 5: Admin clawback strictly reduces supply by the exact clawed-back amount
+    /// and never produces negative balances or mutates state on failure.
+    #[test]
+    fn prop_clawback_conserves_supply(
+        initial_balances in prop::array::uniform3(0..=50_000_i128),
+        clawbacks in prop::collection::vec((0..3usize, -1_000..=60_000_i128), 1..=8),
+    ) {
+        let mut env = Env::default();
+        let (client, _admin, users) = setup_token(&mut env);
+
+        let mut initial_supply = 0i128;
+        for (i, &bal) in initial_balances.iter().enumerate() {
+            if bal > 0 {
+                client.mint(&users[i], &bal);
+            }
+            initial_supply += bal;
+        }
+
+        let mut total_clawed_back = 0i128;
+        for (idx, amount) in clawbacks {
+            let before = client.balance(&users[idx]);
+            let res = client.try_clawback(&users[idx], &amount);
+            let after = client.balance(&users[idx]);
+
+            if amount < 0 || amount > before {
+                prop_assert!(res.is_err());
+                prop_assert_eq!(after, before);
+            } else {
+                prop_assert!(res.is_ok());
+                prop_assert_eq!(after, before - amount);
+                total_clawed_back += amount;
+            }
+            prop_assert!(after >= 0);
+        }
+
+        let final_supply: i128 = users.iter().map(|u| client.balance(u)).sum();
+        prop_assert_eq!(final_supply + total_clawed_back, initial_supply);
+    }
+
+    /// Property 6: A deauthorized account cannot send, receive, burn, or mint tokens even
+    /// with active allowances, while admin clawback remains permitted.
+    #[test]
+    fn prop_deauthorized_account_isolation(
+        b0 in 1..=50_000_i128,
+        b1 in 1..=50_000_i128,
+        allowance in 1..=50_000_i128,
+        amount in 1..=20_000_i128,
+        clawback_ratio in 0..=100u8,
+    ) {
+        let mut env = Env::default();
+        let (client, _admin, users) = setup_token(&mut env);
+
+        client.mint(&users[0], &b0);
+        client.mint(&users[1], &b1);
+        client.approve(&users[0], &users[1], &allowance, &10_000);
+
+        client.set_authorized(&users[0], &false);
+        prop_assert!(!client.authorized(&users[0]));
+
+        // All user-facing flows touching the deauthorized account must fail
+        prop_assert!(client.try_transfer(&users[0], &users[1], &amount).is_err());
+        prop_assert!(client.try_transfer(&users[1], &users[0], &amount).is_err());
+        prop_assert!(client.try_transfer_from(&users[1], &users[0], &users[2], &amount).is_err());
+        prop_assert!(client.try_burn(&users[0], &amount).is_err());
+        prop_assert!(client.try_burn_from(&users[1], &users[0], &amount).is_err());
+        prop_assert!(client.try_mint(&users[0], &amount).is_err());
+
+        // State must remain completely unchanged after all rejected calls
+        prop_assert_eq!(client.balance(&users[0]), b0);
+        prop_assert_eq!(client.balance(&users[1]), b1);
+        prop_assert_eq!(client.allowance(&users[0], &users[1]), allowance);
+
+        // Regulatory admin clawback must still succeed
+        let cb_amount = (b0 * i128::from(clawback_ratio)) / 100;
+        client.clawback(&users[0], &cb_amount);
+        prop_assert_eq!(client.balance(&users[0]), b0 - cb_amount);
+    }
 }

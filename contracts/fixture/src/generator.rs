@@ -18,12 +18,12 @@ use soroban_sdk::testutils::{
 };
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::xdr::{
-    ContractEvent, ContractEventBody, ContractId, Hash, HostFunction, InvokeContractArgs,
-    InvokeHostFunctionOp, Limits, Memo, MuxedAccount, Operation, OperationBody, Preconditions,
-    ScAddress, ScSymbol, ScVal, ScVec, SequenceNumber, SorobanAddressCredentials,
-    SorobanAuthorizationEntry, SorobanAuthorizedFunction, SorobanAuthorizedInvocation,
-    SorobanCredentials, Transaction, TransactionEnvelope, TransactionExt, TransactionV1Envelope,
-    Uint256, VecM, WriteXdr,
+    ContractEvent, ContractEventBody, ContractId, Hash, HostFunction, Int128Parts, Int256Parts,
+    InvokeContractArgs, InvokeHostFunctionOp, Limits, Memo, MuxedAccount, Operation, OperationBody,
+    Preconditions, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol, ScVal, ScVec, SequenceNumber,
+    SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
+    SorobanAuthorizedInvocation, SorobanCredentials, Transaction, TransactionEnvelope,
+    TransactionExt, TransactionV1Envelope, UInt128Parts, UInt256Parts, Uint256, VecM, WriteXdr,
 };
 use soroban_sdk::{
     Address, Bytes, BytesN, Env, I256, IntoVal, Map, String as SorobanString, Symbol, TryFromVal,
@@ -1346,5 +1346,129 @@ fn generate_and_verify_reproducible_fixtures() {
             "Written file {} must match freshly generated fixture",
             filename
         );
+    }
+}
+
+#[test]
+fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
+    let (scenarios, manifest) = generate_all_fixtures();
+    assert_eq!(scenarios.len(), 16);
+    assert_eq!(manifest.files.len(), 16);
+
+    for (filename, fix) in &scenarios {
+        // 1. Decode TransactionEnvelope XDR and re-encode bit-for-bit
+        let env_xdr = TransactionEnvelope::from_xdr_base64(&fix.tx_envelope_xdr, Limits::none())
+            .unwrap_or_else(|e| panic!("invalid tx_envelope_xdr in {filename}: {e}"));
+        let reencoded_env = env_xdr
+            .to_xdr_base64(Limits::none())
+            .expect("re-encode TransactionEnvelope");
+        assert_eq!(
+            reencoded_env, fix.tx_envelope_xdr,
+            "TransactionEnvelope roundtrip mismatch in {filename}"
+        );
+
+        let TransactionEnvelope::Tx(v1) = env_xdr else {
+            panic!("expected TransactionV1Envelope in {filename}");
+        };
+        assert_eq!(v1.tx.operations.len(), 1);
+        let OperationBody::InvokeHostFunction(invoke_op) = &v1.tx.operations[0].body else {
+            panic!("expected InvokeHostFunction in {filename}");
+        };
+        assert_eq!(
+            invoke_op.auth.len(),
+            fix.auth_entries.len(),
+            "auth count mismatch between XDR and JSON in {filename}"
+        );
+
+        // 2. Decode every SorobanAuthorizationEntry XDR and assert match with JSON
+        for (idx, auth_fix) in fix.auth_entries.iter().enumerate() {
+            let decoded_entry =
+                SorobanAuthorizationEntry::from_xdr_base64(&auth_fix.entry_xdr, Limits::none())
+                    .unwrap_or_else(|e| panic!("invalid entry_xdr[{idx}] in {filename}: {e}"));
+            assert_eq!(
+                decoded_entry
+                    .to_xdr_base64(Limits::none())
+                    .expect("re-encode entry"),
+                auth_fix.entry_xdr
+            );
+            assert_eq!(
+                decoded_entry, invoke_op.auth[idx],
+                "auth entry {idx} in JSON must match TransactionEnvelope op.auth in {filename}"
+            );
+            let SorobanAuthorizedFunction::ContractFn(cf) = &decoded_entry.root_invocation.function
+            else {
+                panic!("expected ContractFn in {filename}");
+            };
+            assert_eq!(
+                cf.function_name.to_utf8_string_lossy(),
+                auth_fix.root_invocation.function
+            );
+        }
+
+        // 3. Decode every ContractEvent XDR and verify topic counts match JSON
+        for (idx, ev_fix) in fix.expected_events.iter().enumerate() {
+            let decoded_ev = ContractEvent::from_xdr_base64(&ev_fix.event_xdr, Limits::none())
+                .unwrap_or_else(|e| panic!("invalid event_xdr[{idx}] in {filename}: {e}"));
+            assert_eq!(
+                decoded_ev
+                    .to_xdr_base64(Limits::none())
+                    .expect("re-encode event"),
+                ev_fix.event_xdr
+            );
+            let ContractEventBody::V0(v0) = decoded_ev.body;
+            assert_eq!(
+                v0.topics.len(),
+                ev_fix.topics.len(),
+                "event[{idx}] topic count mismatch in {filename}"
+            );
+        }
+    }
+}
+
+::proptest::proptest! {
+    #![proptest_config(::proptest::test_runner::Config::with_cases(256))]
+
+    /// Property test: Arbitrary ScVal payloads round-trip losslessly through Stellar XDR
+    /// base64 encoding and produce deterministic JSON via `scval_to_json`.
+    #[test]
+    fn prop_scval_xdr_roundtrip_and_deterministic_json(
+        b in ::proptest::prelude::any::<bool>(),
+        i32_val in ::proptest::prelude::any::<i32>(),
+        u64_val in ::proptest::prelude::any::<u64>(),
+        i128_hi in ::proptest::prelude::any::<i64>(),
+        i128_lo in ::proptest::prelude::any::<u64>(),
+        u256_words in ::proptest::prelude::any::<[u64; 4]>(),
+        i256_hi in ::proptest::prelude::any::<i64>(),
+        raw_bytes in ::proptest::collection::vec(::proptest::prelude::any::<u8>(), 0..=64),
+        ascii_str in "[a-zA-Z0-9_ -]{0,32}",
+    ) {
+        let vals = std::vec![
+            ScVal::Bool(b),
+            ScVal::I32(i32_val),
+            ScVal::U64(u64_val),
+            ScVal::I128(Int128Parts { hi: i128_hi, lo: i128_lo }),
+            ScVal::U128(UInt128Parts { hi: u64_val, lo: i128_lo }),
+            ScVal::U256(UInt256Parts {
+                hi_hi: u256_words[0],
+                hi_lo: u256_words[1],
+                lo_hi: u256_words[2],
+                lo_lo: u256_words[3],
+            }),
+            ScVal::I256(Int256Parts {
+                hi_hi: i256_hi,
+                hi_lo: u256_words[1],
+                lo_hi: u256_words[2],
+                lo_lo: u256_words[3],
+            }),
+            ScVal::Bytes(ScBytes(raw_bytes.try_into().expect("within bytes limit"))),
+            ScVal::String(ScString(ascii_str.as_bytes().try_into().expect("within string limit"))),
+        ];
+
+        for val in vals {
+            let encoded = val.to_xdr_base64(Limits::none()).expect("encode ScVal");
+            let decoded = ScVal::from_xdr_base64(&encoded, Limits::none()).expect("decode ScVal");
+            ::proptest::prop_assert_eq!(&val, &decoded);
+            ::proptest::prop_assert_eq!(scval_to_json(&val), scval_to_json(&decoded));
+        }
     }
 }
