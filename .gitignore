@@ -5,8 +5,9 @@ target
 .soroban
 .stellar
 
-# Node.js dependencies (fixture scripts)
+# Local environment & generated artifacts
 node_modules/
 .env
+dist/
 testnet.json
 fixtures/testnet.json
