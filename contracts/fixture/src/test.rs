@@ -355,3 +355,110 @@ fn custom_account_authorizes_via_check_auth() {
     assert_eq!(s.token.balance(&custom_acc), 400);
     assert_eq!(s.token.balance(&s.to), 200);
 }
+
+#[test]
+fn custom_account_verifies_valid_ed25519_signature() {
+    use ed25519_dalek::{Signer, SigningKey};
+
+    let env = Env::default();
+    let custom_acc = env.register(CustomAccount, ());
+    let client = CustomAccountClient::new(&env, &custom_acc);
+
+    let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+    let verifying_key = signing_key.verifying_key();
+    let pubkey_bytes = BytesN::from_array(&env, verifying_key.as_bytes());
+    client.init_account(&pubkey_bytes);
+    assert_eq!(client.account_signer(), pubkey_bytes);
+
+    let payload = [42u8; 32];
+    let payload_hash = BytesN::from_array(&env, &payload);
+    let sig = signing_key.sign(&payload);
+    let sig_bytes = BytesN::from_array(&env, &sig.to_bytes());
+
+    let ctx = Context::Contract(ContractContext {
+        contract: custom_acc.clone(),
+        fn_name: symbol_short!("forward"),
+        args: vec![&env],
+    });
+    let contexts = vec![&env, ctx];
+
+    let res = env.try_invoke_contract_check_auth::<AccountError>(
+        &custom_acc,
+        &payload_hash,
+        sig_bytes.into_val(&env),
+        &contexts,
+    );
+    assert!(
+        res.is_ok(),
+        "valid Ed25519 signature must pass __check_auth"
+    );
+}
+
+#[test]
+fn custom_account_rejects_uninitialized_and_empty_contexts() {
+    let env = Env::default();
+    let custom_acc = env.register(CustomAccount, ());
+    let payload_hash = BytesN::from_array(&env, &[9u8; 32]);
+    let dummy_sig = BytesN::from_array(&env, &[0u8; 64]);
+
+    // Empty auth contexts must fail with EmptyAuthContexts
+    let empty_contexts: Vec<Context> = vec![&env];
+    let res_empty = env.try_invoke_contract_check_auth::<AccountError>(
+        &custom_acc,
+        &payload_hash,
+        dummy_sig.clone().into_val(&env),
+        &empty_contexts,
+    );
+    assert_eq!(res_empty, Err(Ok(AccountError::EmptyAuthContexts)));
+
+    // Uninitialized account with non-empty context must fail with NotInitialized
+    let ctx = Context::Contract(ContractContext {
+        contract: custom_acc.clone(),
+        fn_name: symbol_short!("forward"),
+        args: vec![&env],
+    });
+    let contexts = vec![&env, ctx];
+    let res_uninit = env.try_invoke_contract_check_auth::<AccountError>(
+        &custom_acc,
+        &payload_hash,
+        dummy_sig.into_val(&env),
+        &contexts,
+    );
+    assert_eq!(res_uninit, Err(Ok(AccountError::NotInitialized)));
+}
+
+#[test]
+fn custom_account_rejects_invalid_ed25519_signature() {
+    use ed25519_dalek::{Signer, SigningKey};
+
+    let env = Env::default();
+    let custom_acc = env.register(CustomAccount, ());
+    let client = CustomAccountClient::new(&env, &custom_acc);
+
+    let owner_key = SigningKey::from_bytes(&[11u8; 32]);
+    let wrong_key = SigningKey::from_bytes(&[99u8; 32]);
+    client.init_account(&BytesN::from_array(
+        &env,
+        owner_key.verifying_key().as_bytes(),
+    ));
+
+    let payload = [55u8; 32];
+    let payload_hash = BytesN::from_array(&env, &payload);
+    let bad_sig = wrong_key.sign(&payload);
+    let bad_sig_bytes = BytesN::from_array(&env, &bad_sig.to_bytes());
+
+    let ctx = Context::Contract(ContractContext {
+        contract: custom_acc.clone(),
+        fn_name: symbol_short!("forward"),
+        args: vec![&env],
+    });
+    let contexts = vec![&env, ctx];
+
+    let res = env.try_invoke_contract_check_auth::<AccountError>(
+        &custom_acc,
+        &payload_hash,
+        bad_sig_bytes.into_val(&env),
+        &contexts,
+    );
+    assert!(res.is_err(), "signature from wrong key must be rejected");
+}

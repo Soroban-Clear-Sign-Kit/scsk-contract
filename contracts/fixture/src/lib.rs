@@ -5,8 +5,8 @@ use soroban_sdk::auth::{
 };
 use soroban_sdk::crypto::Hash;
 use soroban_sdk::{
-    Address, Env, IntoVal, String, Symbol, Val, Vec, contract, contracterror, contractevent,
-    contractimpl, contracttype, symbol_short, token,
+    Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Vec, contract, contracterror,
+    contractevent, contractimpl, contracttype, symbol_short, token,
 };
 
 #[contractevent(data_format = "single-value")]
@@ -34,28 +34,69 @@ pub enum Mode {
     Scheduled(u64),
 }
 
+#[contracttype]
+#[derive(Clone)]
+pub enum AccountDataKey {
+    Owner,
+}
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum AccountError {
     NotAuthorized = 1,
+    NotInitialized = 2,
+    EmptyAuthContexts = 3,
 }
 
-/// A custom account contract implementing `CustomAccountInterface` (`__check_auth`).
+/// A custom account contract implementing `CustomAccountInterface` (`__check_auth`)
+/// with real Ed25519 signature verification via `env.crypto().ed25519_verify`.
 #[contract]
 pub struct CustomAccount;
 
 #[contractimpl]
+impl CustomAccount {
+    /// Initializes the custom account with an Ed25519 public key.
+    pub fn init_account(env: Env, public_key: BytesN<32>) {
+        if env.storage().instance().has(&AccountDataKey::Owner) {
+            panic!("account already initialized");
+        }
+        env.storage()
+            .instance()
+            .set(&AccountDataKey::Owner, &public_key);
+    }
+
+    /// Returns the configured Ed25519 signer public key.
+    pub fn account_signer(env: Env) -> BytesN<32> {
+        env.storage()
+            .instance()
+            .get(&AccountDataKey::Owner)
+            .expect("account not initialized")
+    }
+}
+
+#[contractimpl]
 impl CustomAccountInterface for CustomAccount {
-    type Signature = Val;
+    type Signature = BytesN<64>;
     type Error = AccountError;
 
     fn __check_auth(
-        _env: Env,
-        _signature_payload: Hash<32>,
-        _signatures: Self::Signature,
-        _auth_contexts: Vec<Context>,
+        env: Env,
+        signature_payload: Hash<32>,
+        signature: Self::Signature,
+        auth_contexts: Vec<Context>,
     ) -> Result<(), Self::Error> {
+        if auth_contexts.is_empty() {
+            return Err(AccountError::EmptyAuthContexts);
+        }
+        let public_key: BytesN<32> = env
+            .storage()
+            .instance()
+            .get(&AccountDataKey::Owner)
+            .ok_or(AccountError::NotInitialized)?;
+        let payload_bytes = Bytes::from(signature_payload.to_bytes());
+        env.crypto()
+            .ed25519_verify(&public_key, &payload_bytes, &signature);
         Ok(())
     }
 }
