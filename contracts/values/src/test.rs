@@ -661,3 +661,81 @@ fn test_guarded_mutation_requires_caller_auth() {
     let caller = Address::generate(&env);
     let _ = client.guarded_mutation(&caller, &100);
 }
+
+// Real P-256 (secp256r1) test vector from the Soroban host crypto tests:
+// SEC-1 uncompressed public key, SHA-256 message digest and `r || s` signature.
+const SECP256R1_PUBLIC_KEY: &str = "04e424dc61d4bb3cb7ef4344a7f8957a0c5134e16f7a67c074f82e6e12f49abf3c970eed7aa2bc48651545949de1dddaf0127e5965ac85d1243d6f60e7dfaee927";
+const SECP256R1_MSG_HASH: &str = "d1b8ef21eb4182ee270638061063a3f3c16c114e33937f69fb232cc833965a94";
+const SECP256R1_SIGNATURE: &str = "bf96b99aa49c705c910be33142017c642ff540c76349b9dab72f981fd9347f4f17c55095819089c2e03b9cd415abdf12444e323075d98f31920b9e0f57ec871c";
+// Same signature with the final `s` byte flipped.
+const SECP256R1_CORRUPTED_SIGNATURE: &str = "bf96b99aa49c705c910be33142017c642ff540c76349b9dab72f981fd9347f4f17c55095819089c2e03b9cd415abdf12444e323075d98f31920b9e0f57ec871d";
+// A different, valid P-256 point (the curve generator), so verification fails on the
+// cryptographic check rather than on point decoding.
+const SECP256R1_OTHER_PUBLIC_KEY: &str = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+
+fn bytes_n<const N: usize>(env: &Env, hex: &str) -> BytesN<N> {
+    assert_eq!(hex.len(), N * 2);
+    let mut out = [0u8; N];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap();
+    }
+    BytesN::from_array(env, &out)
+}
+
+#[test]
+fn test_verify_secp256r1_valid_signature() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+    let public_key = bytes_n::<65>(&env, SECP256R1_PUBLIC_KEY);
+    let msg_hash = bytes_n::<32>(&env, SECP256R1_MSG_HASH);
+    let signature = bytes_n::<64>(&env, SECP256R1_SIGNATURE);
+
+    assert!(client.verify_secp256r1(&public_key, &msg_hash, &signature));
+}
+
+#[test]
+fn test_verify_secp256r1_rejects_corrupted_signature() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+    let public_key = bytes_n::<65>(&env, SECP256R1_PUBLIC_KEY);
+    let msg_hash = bytes_n::<32>(&env, SECP256R1_MSG_HASH);
+    let corrupted = bytes_n::<64>(&env, SECP256R1_CORRUPTED_SIGNATURE);
+
+    assert!(
+        client
+            .try_verify_secp256r1(&public_key, &msg_hash, &corrupted)
+            .is_err()
+    );
+}
+
+#[test]
+fn test_verify_secp256r1_rejects_mismatched_key() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+    let other_key = bytes_n::<65>(&env, SECP256R1_OTHER_PUBLIC_KEY);
+    let msg_hash = bytes_n::<32>(&env, SECP256R1_MSG_HASH);
+    let signature = bytes_n::<64>(&env, SECP256R1_SIGNATURE);
+
+    assert!(
+        client
+            .try_verify_secp256r1(&other_key, &msg_hash, &signature)
+            .is_err()
+    );
+}
+
+#[test]
+fn test_verify_secp256r1_rejects_tampered_msg_hash() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+    let public_key = bytes_n::<65>(&env, SECP256R1_PUBLIC_KEY);
+    let mut raw = bytes_n::<32>(&env, SECP256R1_MSG_HASH).to_array();
+    raw[31] ^= 0x01;
+    let tampered = BytesN::from_array(&env, &raw);
+    let signature = bytes_n::<64>(&env, SECP256R1_SIGNATURE);
+
+    assert!(
+        client
+            .try_verify_secp256r1(&public_key, &tampered, &signature)
+            .is_err()
+    );
+}

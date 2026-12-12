@@ -100,6 +100,31 @@ pub enum ValuesError {
 
 ---
 
-## 5. Test Verification
+## 5. secp256r1 (Passkey) Signature Verification
 
-All 21 tests in `contracts/values/src/test.rs` pass, verifying value roundtripping, multi-topic event schemas, structured `Result<T, ValuesError>` variants, and caller authorization enforcement.
+`verify_secp256r1` is a read-only entry point exercising `env.crypto().secp256r1_verify` (CAP-51), the primitive used by WebAuthn / Passkey smart wallets:
+
+```rust
+pub fn verify_secp256r1(
+    env: Env,
+    public_key: BytesN<65>,
+    msg_hash: BytesN<32>,
+    signature: BytesN<64>,
+) -> bool
+```
+
+Payload format:
+
+| Argument | Type | Encoding |
+| :--- | :--- | :--- |
+| `public_key` | `BytesN<65>` | SEC-1 uncompressed P-256 point: `0x04 \|\| x (32 bytes) \|\| y (32 bytes)` |
+| `msg_hash` | `BytesN<32>` | 32-byte message digest (e.g. SHA-256 of the signed payload) |
+| `signature` | `BytesN<64>` | ECDSA `r \|\| s`, 32 bytes each, low-S normalized |
+
+The function returns `true` when the signature verifies. An invalid public key, digest, or signature traps the invocation with a host crypto error instead of returning `false`. Unit tests use a real P-256 test vector plus rejected corrupted-signature, mismatched-key, and tampered-digest cases.
+
+---
+
+## 6. Test Verification
+
+All 25 tests in `contracts/values/src/test.rs` pass, verifying value roundtripping, multi-topic event schemas, structured `Result<T, ValuesError>` variants, caller authorization enforcement, and secp256r1 signature verification.
