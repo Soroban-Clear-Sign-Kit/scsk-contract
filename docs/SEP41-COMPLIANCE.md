@@ -133,3 +133,12 @@ In addition to hand-written unit tests, `contracts/token` is verified with prope
 | **Clawback Supply Conservation** | `prop_clawback_conserves_supply` | 256 | Admin `clawback` strictly decreases total supply by exact succeeded amounts while rejecting negative or excessive clawbacks atomically. |
 | **Deauthorized Account Isolation** | `prop_deauthorized_account_isolation` | 256 | Accounts frozen via `set_authorized(id, false)` cannot transfer, receive, mint, burn, or spend allowances while admin `clawback` remains allowed. |
 
+---
+
+## 6. SEP-41 vs. Stellar Asset Contract (SAC v2) Parity
+
+`contracts/token/src/lib.rs` (`mod parity::test_sep41_vs_sac_state_and_error_parity`) executes identical operation sequences (`mint`, `transfer`, self-transfer, `approve`, `transfer_from`, `burn_from`, `burn`, expired allowances, `set_authorized` freeze, admin `clawback`, and re-authorization) side-by-side against `contracts/token` and Stellar's native `register_stellar_asset_contract_v2`.
+
+- **Identical behavior verified**: balances, allowances, authorization flags, expired-allowance zero reads and panics, deauthorized-account rejection, and admin clawback on frozen accounts.
+- **Known protocol-level event difference**: Native SAC emits a 4th trailing topic containing the classic asset identifier string (e.g., `"aaa:G..."`), whereas custom SEP-41 token contracts emit standard 3-topic (`transfer`, `approve`) and 2-topic (`mint`, `burn`, `clawback`) events per `soroban-token-sdk`. Clear-sign decoders should accept both topic shapes.
+

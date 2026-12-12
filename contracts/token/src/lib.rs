@@ -726,3 +726,119 @@ mod test {
 
 #[cfg(test)]
 mod properties;
+
+#[cfg(test)]
+mod parity {
+    extern crate std;
+    use super::*;
+    use soroban_sdk::{
+        Address, Env, String,
+        testutils::{Address as _, Ledger as _},
+        token::{StellarAssetClient, TokenClient as SacTokenClient},
+        xdr::AccountFlags,
+    };
+
+    /// Side-by-side parity test executing identical operation sequences against
+    /// `contracts/token` (SEP-41 reference) and Stellar's native Stellar Asset Contract (SAC v2).
+    #[test]
+    fn test_sep41_vs_sac_state_and_error_parity() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| {
+            l.sequence_number = 100;
+        });
+
+        let admin = Address::generate(&env);
+        let alice = Address::generate(&env);
+        let bob = Address::generate(&env);
+        let spender = Address::generate(&env);
+
+        // Deploy SEP-41 reference Token
+        let sep41_id = env.register(Token, ());
+        let sep41 = TokenClient::new(&env, &sep41_id);
+        sep41.initialize(
+            &admin,
+            &7,
+            &String::from_str(&env, "Parity Token"),
+            &String::from_str(&env, "PAR"),
+        );
+
+        // Deploy native SAC v2 with revocable & clawback flags enabled
+        let sac_reg = env.register_stellar_asset_contract_v2(admin.clone());
+        sac_reg.issuer().set_flag(AccountFlags::RevocableFlag);
+        sac_reg.issuer().set_flag(AccountFlags::ClawbackEnabledFlag);
+        let sac_id = sac_reg.address();
+        let sac_admin = StellarAssetClient::new(&env, &sac_id);
+        let sac = SacTokenClient::new(&env, &sac_id);
+
+        // 1. Mint parity
+        sep41.mint(&alice, &1_000);
+        sac_admin.mint(&alice, &1_000);
+        assert_eq!(sep41.balance(&alice), sac.balance(&alice));
+        assert_eq!(sep41.balance(&bob), sac.balance(&bob));
+
+        // 2. Transfer + self-transfer parity
+        sep41.transfer(&alice, &bob, &250);
+        sac.transfer(&alice, &bob, &250);
+        sep41.transfer(&alice, &alice, &50);
+        sac.transfer(&alice, &alice, &50);
+        assert_eq!(sep41.balance(&alice), sac.balance(&alice));
+        assert_eq!(sep41.balance(&bob), sac.balance(&bob));
+
+        // 3. Approve + transfer_from + burn_from parity
+        sep41.approve(&alice, &spender, &300, &200);
+        sac.approve(&alice, &spender, &300, &200);
+        assert_eq!(
+            sep41.allowance(&alice, &spender),
+            sac.allowance(&alice, &spender)
+        );
+
+        sep41.transfer_from(&spender, &alice, &bob, &120);
+        sac.transfer_from(&spender, &alice, &bob, &120);
+        sep41.burn_from(&spender, &alice, &80);
+        sac.burn_from(&spender, &alice, &80);
+        assert_eq!(sep41.balance(&alice), sac.balance(&alice));
+        assert_eq!(sep41.balance(&bob), sac.balance(&bob));
+        assert_eq!(
+            sep41.allowance(&alice, &spender),
+            sac.allowance(&alice, &spender)
+        );
+
+        // 4. Burn parity
+        sep41.burn(&bob, &70);
+        sac.burn(&bob, &70);
+        assert_eq!(sep41.balance(&bob), sac.balance(&bob));
+
+        // 5. Expired allowance parity
+        env.ledger().with_mut(|l| {
+            l.sequence_number = 201;
+        });
+        assert_eq!(sep41.allowance(&alice, &spender), 0);
+        assert_eq!(sac.allowance(&alice, &spender), 0);
+        assert!(
+            sep41
+                .try_transfer_from(&spender, &alice, &bob, &10)
+                .is_err()
+        );
+        assert!(sac.try_transfer_from(&spender, &alice, &bob, &10).is_err());
+
+        // 6. Deauthorization + clawback parity
+        sep41.set_authorized(&alice, &false);
+        sac_admin.set_authorized(&alice, &false);
+        assert_eq!(sep41.authorized(&alice), sac_admin.authorized(&alice));
+        assert!(sep41.try_transfer(&alice, &bob, &10).is_err());
+        assert!(sac.try_transfer(&alice, &bob, &10).is_err());
+
+        sep41.clawback(&alice, &100);
+        sac_admin.clawback(&alice, &100);
+        assert_eq!(sep41.balance(&alice), sac.balance(&alice));
+
+        // 7. Re-authorize parity
+        sep41.set_authorized(&alice, &true);
+        sac_admin.set_authorized(&alice, &true);
+        sep41.transfer(&alice, &bob, &50);
+        sac.transfer(&alice, &bob, &50);
+        assert_eq!(sep41.balance(&alice), sac.balance(&alice));
+        assert_eq!(sep41.balance(&bob), sac.balance(&bob));
+    }
+}
