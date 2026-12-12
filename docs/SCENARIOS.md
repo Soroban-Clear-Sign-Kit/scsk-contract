@@ -13,7 +13,8 @@ This document details the authorization patterns and shapes covered by the test 
 | **3+ Level Sub-Invocation Chain** | `chain_call` &rarr; `chain_step` | User Account (`from`) | 3 | Authorization cascading through a 3-contract stack (Forwarder &rarr; Relay &rarr; Token). |
 | **Same Address at Multiple Depths** | `dual_depth_auth` &rarr; `inner_action` | User Account (`user`) | 2 | The same principal authorizing at both Depth 1 (root call) and Depth 2 (nested sub-invocation). |
 | **Contract-to-Contract Delegation** | `contract_transfer` &rarr; `execute_transfer` | Caller Account & Contract | 1 (User), In-VM (Contract) | Contract authorizes downstream contract-to-contract operations via `authorize_as_current_contract`. |
-| **Custom Smart Account Auth** | `forward` via `CustomAccount` | Custom Account Contract | 2 | Custom smart account validating invocations via the standard `__check_auth` interface. |
+| **Custom Smart Account Auth** | `forward` via `CustomAccount` | Custom Account Contract (1-of-1 or M-of-N Ed25519) | 2 | Smart account validating single-key or M-of-N Ed25519 threshold signatures via `__check_auth`. |
+| **Multi-Party Atomic Swap** | `swap` | Two Independent Accounts (`user_a`, `user_b`) | 2 (Dual Root) | Two distinct root authorization trees authorizing opposing token transfer legs atomically. |
 
 ---
 

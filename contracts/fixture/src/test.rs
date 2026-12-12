@@ -385,7 +385,7 @@ fn custom_account_verifies_valid_ed25519_signature() {
     let res = env.try_invoke_contract_check_auth::<AccountError>(
         &custom_acc,
         &payload_hash,
-        sig_bytes.into_val(&env),
+        AccountSignature::Single(sig_bytes).into_val(&env),
         &contexts,
     );
     assert!(
@@ -406,7 +406,7 @@ fn custom_account_rejects_uninitialized_and_empty_contexts() {
     let res_empty = env.try_invoke_contract_check_auth::<AccountError>(
         &custom_acc,
         &payload_hash,
-        dummy_sig.clone().into_val(&env),
+        AccountSignature::Single(dummy_sig.clone()).into_val(&env),
         &empty_contexts,
     );
     assert_eq!(res_empty, Err(Ok(AccountError::EmptyAuthContexts)));
@@ -421,7 +421,7 @@ fn custom_account_rejects_uninitialized_and_empty_contexts() {
     let res_uninit = env.try_invoke_contract_check_auth::<AccountError>(
         &custom_acc,
         &payload_hash,
-        dummy_sig.into_val(&env),
+        AccountSignature::Single(dummy_sig).into_val(&env),
         &contexts,
     );
     assert_eq!(res_uninit, Err(Ok(AccountError::NotInitialized)));
@@ -457,8 +457,193 @@ fn custom_account_rejects_invalid_ed25519_signature() {
     let res = env.try_invoke_contract_check_auth::<AccountError>(
         &custom_acc,
         &payload_hash,
-        bad_sig_bytes.into_val(&env),
+        AccountSignature::Single(bad_sig_bytes).into_val(&env),
         &contexts,
     );
     assert!(res.is_err(), "signature from wrong key must be rejected");
+}
+
+#[test]
+fn custom_account_multisig_2_of_3_verifies_and_rejects_adversarial_inputs() {
+    use ed25519_dalek::{Signer, SigningKey};
+
+    let env = Env::default();
+    let custom_acc = env.register(CustomAccount, ());
+    let client = CustomAccountClient::new(&env, &custom_acc);
+
+    let k0 = SigningKey::from_bytes(&[1u8; 32]);
+    let k1 = SigningKey::from_bytes(&[2u8; 32]);
+    let k2 = SigningKey::from_bytes(&[3u8; 32]);
+    let signers = vec![
+        &env,
+        BytesN::from_array(&env, k0.verifying_key().as_bytes()),
+        BytesN::from_array(&env, k1.verifying_key().as_bytes()),
+        BytesN::from_array(&env, k2.verifying_key().as_bytes()),
+    ];
+    client.init_multisig(&signers, &2);
+    assert_eq!(client.account_threshold(), 2);
+    assert_eq!(client.account_signers().len(), 3);
+
+    let payload = [77u8; 32];
+    let payload_hash = BytesN::from_array(&env, &payload);
+    let sig0 = BytesN::from_array(&env, &k0.sign(&payload).to_bytes());
+    let sig2 = BytesN::from_array(&env, &k2.sign(&payload).to_bytes());
+
+    let contexts = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: custom_acc.clone(),
+            fn_name: symbol_short!("forward"),
+            args: vec![&env],
+        }),
+    ];
+
+    // 1. Valid 2-of-3 passes
+    let valid_sigs = AccountSignature::Multisig(vec![
+        &env,
+        SignerSignature {
+            signer_index: 0,
+            signature: sig0.clone(),
+        },
+        SignerSignature {
+            signer_index: 2,
+            signature: sig2,
+        },
+    ]);
+    assert!(
+        env.try_invoke_contract_check_auth::<AccountError>(
+            &custom_acc,
+            &payload_hash,
+            valid_sigs.into_val(&env),
+            &contexts,
+        )
+        .is_ok()
+    );
+
+    // 2. Below threshold (1-of-3) fails with InvalidThreshold
+    let below_threshold = AccountSignature::Multisig(vec![
+        &env,
+        SignerSignature {
+            signer_index: 0,
+            signature: sig0.clone(),
+        },
+    ]);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<AccountError>(
+            &custom_acc,
+            &payload_hash,
+            below_threshold.into_val(&env),
+            &contexts,
+        ),
+        Err(Ok(AccountError::InvalidThreshold))
+    );
+
+    // 3. Duplicate signer index (0 twice) fails with DuplicateSigner
+    let dup_sigs = AccountSignature::Multisig(vec![
+        &env,
+        SignerSignature {
+            signer_index: 0,
+            signature: sig0.clone(),
+        },
+        SignerSignature {
+            signer_index: 0,
+            signature: sig0.clone(),
+        },
+    ]);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<AccountError>(
+            &custom_acc,
+            &payload_hash,
+            dup_sigs.into_val(&env),
+            &contexts,
+        ),
+        Err(Ok(AccountError::DuplicateSigner))
+    );
+
+    // 4. Out-of-bounds signer index fails with InvalidSigner
+    let bad_idx = AccountSignature::Multisig(vec![
+        &env,
+        SignerSignature {
+            signer_index: 0,
+            signature: sig0.clone(),
+        },
+        SignerSignature {
+            signer_index: 9,
+            signature: sig0,
+        },
+    ]);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<AccountError>(
+            &custom_acc,
+            &payload_hash,
+            bad_idx.into_val(&env),
+            &contexts,
+        ),
+        Err(Ok(AccountError::InvalidSigner))
+    );
+}
+
+#[test]
+fn swap_atomic_two_parties_records_dual_root_auth_trees() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let sac_a = env.register_stellar_asset_contract_v2(admin.clone());
+    let sac_b = env.register_stellar_asset_contract_v2(admin);
+    let token_a = TokenClient::new(&env, &sac_a.address());
+    let token_b = TokenClient::new(&env, &sac_b.address());
+
+    let user_a = Address::generate(&env);
+    let user_b = Address::generate(&env);
+    StellarAssetClient::new(&env, &sac_a.address()).mint(&user_a, &1_000);
+    StellarAssetClient::new(&env, &sac_b.address()).mint(&user_b, &500);
+
+    let contract_id = env.register(Forwarder, ());
+    let client = ForwarderClient::new(&env, &contract_id);
+
+    client.swap(
+        &user_a,
+        &sac_a.address(),
+        &400,
+        &user_b,
+        &sac_b.address(),
+        &200,
+    );
+
+    let auths = env.auths();
+    assert_eq!(auths.len(), 2);
+    assert_eq!(token_a.balance(&user_a), 600);
+    assert_eq!(token_a.balance(&user_b), 400);
+    assert_eq!(token_b.balance(&user_b), 300);
+    assert_eq!(token_b.balance(&user_a), 200);
+}
+
+#[test]
+#[should_panic]
+fn swap_fails_without_second_party_auth() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let sac_a = env.register_stellar_asset_contract_v2(admin.clone());
+    let sac_b = env.register_stellar_asset_contract_v2(admin);
+    let user_a = Address::generate(&env);
+    let user_b = Address::generate(&env);
+    StellarAssetClient::new(&env, &sac_a.address()).mint(&user_a, &1_000);
+    StellarAssetClient::new(&env, &sac_b.address()).mint(&user_b, &500);
+
+    let contract_id = env.register(Forwarder, ());
+    let client = ForwarderClient::new(&env, &contract_id);
+
+    // Clear auths -> missing both parties' signatures must panic
+    env.set_auths(&[]);
+    client.swap(
+        &user_a,
+        &sac_a.address(),
+        &400,
+        &user_b,
+        &sac_b.address(),
+        &200,
+    );
 }
