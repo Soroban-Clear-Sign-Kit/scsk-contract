@@ -59,6 +59,28 @@ pub struct DeeplyNestedProcessed {
     pub total_elements: u32,
 }
 
+#[contractevent(topics = ["fee_tx"], data_format = "vec")]
+pub struct FeeOnTransferEvent {
+    #[topic]
+    pub sender: Address,
+    #[topic]
+    pub recipient: Address,
+    pub amount: i128,
+    pub net_received: i128,
+    pub fee_deducted: i128,
+}
+
+#[contractevent(data_format = "single-value")]
+pub struct AllowanceSwept {
+    #[topic]
+    pub spender: Address,
+    #[topic]
+    pub owner: Address,
+    #[topic]
+    pub collector: Address,
+    pub amount: i128,
+}
+
 /// [TEST-ONLY] Contract demonstrating high-risk patterns for analyzer and decoder testing.
 #[contract]
 pub struct RiskyContract;
@@ -211,5 +233,61 @@ impl RiskyContract {
         .publish(&env);
 
         total
+    }
+
+    /// [TEST-ONLY] Risky Pattern: Fee-on-transfer discrepancy where the recipient
+    /// receives `amount - fee` while the sender authorizes `amount`.
+    pub fn fee_on_transfer(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        amount: i128,
+        fee_bps: u32,
+    ) -> (i128, i128) {
+        sender.require_auth();
+        if amount < 0 {
+            panic!("negative amount");
+        }
+        if fee_bps > 10_000 {
+            panic!("fee_bps exceeds 10000");
+        }
+        let fee = (amount * i128::from(fee_bps)) / 10_000;
+        let net = amount - fee;
+
+        FeeOnTransferEvent {
+            sender,
+            recipient,
+            amount,
+            net_received: net,
+            fee_deducted: fee,
+        }
+        .publish(&env);
+
+        (net, fee)
+    }
+
+    /// [TEST-ONLY] Risky Pattern: Delegated allowance sweep draining tokens from `owner`
+    /// to `collector` via `token.transfer_from` authorized by `spender`.
+    pub fn sweep_allowance(
+        env: Env,
+        token: Address,
+        spender: Address,
+        owner: Address,
+        collector: Address,
+        amount: i128,
+    ) {
+        spender.require_auth();
+        if amount < 0 {
+            panic!("negative amount");
+        }
+        token::Client::new(&env, &token).transfer_from(&spender, &owner, &collector, &amount);
+
+        AllowanceSwept {
+            spender,
+            owner,
+            collector,
+            amount,
+        }
+        .publish(&env);
     }
 }

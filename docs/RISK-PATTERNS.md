@@ -154,6 +154,8 @@ Accepts a 4-level deeply nested collection hierarchy to exercise deserializer re
 | **Large Transfer** | `large_transfer` | HIGH | `large_transfer_executed` | `test_large_transfer` |
 | **Oversize Payload** | `oversize_payload` | MEDIUM | `oversize_payload_processed` | `test_oversize_payload` |
 | **Deeply Nested** | `deeply_nested_structure` | MEDIUM | `deeply_nested_processed` | `test_deeply_nested_structure` |
+| **Fee-on-Transfer** | `fee_on_transfer` | MEDIUM / REVIEW | `fee_tx` (`FeeOnTransferEvent`) | `test_fee_on_transfer_deduction_and_boundaries` |
+| **Allowance Sweep** | `sweep_allowance` | HIGH / REVIEW | `allowance_swept` | `test_sweep_allowance_drains_approved_balance` |
 
 ---
 

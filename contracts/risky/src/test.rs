@@ -306,3 +306,72 @@ fn test_deeply_nested_structure_saturates_without_overflow() {
 
     assert_eq!(f.client.deeply_nested_structure(&levels), u32::MAX);
 }
+
+#[test]
+fn test_fee_on_transfer_deduction_and_boundaries() {
+    let f = setup_fixture();
+    let recipient = Address::generate(&f.env);
+
+    // 10% (1000 bps) fee on 1000 -> net 900, fee 100
+    assert_eq!(
+        f.client
+            .fee_on_transfer(&f.user, &recipient, &1_000, &1_000),
+        (900, 100)
+    );
+    // 0 bps -> net 1000, fee 0
+    assert_eq!(
+        f.client.fee_on_transfer(&f.user, &recipient, &1_000, &0),
+        (1_000, 0)
+    );
+    // 10000 bps (100%) -> net 0, fee 1000
+    assert_eq!(
+        f.client
+            .fee_on_transfer(&f.user, &recipient, &1_000, &10_000),
+        (0, 1_000)
+    );
+}
+
+#[test]
+#[should_panic(expected = "fee_bps exceeds 10000")]
+fn test_fee_on_transfer_rejects_bps_above_10000() {
+    let f = setup_fixture();
+    let recipient = Address::generate(&f.env);
+    f.client
+        .fee_on_transfer(&f.user, &recipient, &1_000, &10_001);
+}
+
+#[test]
+#[should_panic]
+fn test_fee_on_transfer_fails_without_sender_auth() {
+    let f = setup_fixture();
+    let recipient = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.client.fee_on_transfer(&f.user, &recipient, &1_000, &500);
+}
+
+#[test]
+fn test_sweep_allowance_drains_approved_balance() {
+    let f = setup_fixture();
+    let collector = Address::generate(&f.env);
+    f.sac_client.mint(&f.user, &5_000);
+    f.token_client.approve(&f.user, &f.spender, &2_000, &1_000);
+
+    f.client
+        .sweep_allowance(&f.token_address, &f.spender, &f.user, &collector, &1_500);
+
+    assert_eq!(f.token_client.balance(&f.user), 3_500);
+    assert_eq!(f.token_client.balance(&collector), 1_500);
+    assert_eq!(f.token_client.allowance(&f.user, &f.spender), 500);
+}
+
+#[test]
+#[should_panic]
+fn test_sweep_allowance_fails_without_spender_auth() {
+    let f = setup_fixture();
+    let collector = Address::generate(&f.env);
+    f.sac_client.mint(&f.user, &5_000);
+    f.token_client.approve(&f.user, &f.spender, &2_000, &1_000);
+    f.env.set_auths(&[]);
+    f.client
+        .sweep_allowance(&f.token_address, &f.spender, &f.user, &collector, &500);
+}
