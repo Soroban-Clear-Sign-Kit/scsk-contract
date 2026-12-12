@@ -13,7 +13,7 @@ Every tagged release publishes a checksummed archive (`scsk-contract-<tag>.tar.g
 - `SHA256SUMS.txt` covering every file in the bundle
 
 ```bash
-VERSION="v0.3.0"
+VERSION="v0.4.0"
 curl -sSfLO "https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/${VERSION}/scsk-contract-${VERSION}.tar.gz"
 curl -sSfLO "https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/${VERSION}/scsk-contract-${VERSION}.tar.gz.sha256"
 sha256sum -c "scsk-contract-${VERSION}.tar.gz.sha256"
@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { TransactionBuilder, Networks, xdr } from "@stellar/stellar-sdk";
 
-const fixturesDir = path.resolve("scsk-contract-v0.3.0/fixtures");
+const fixturesDir = path.resolve("scsk-contract-v0.4.0/fixtures");
 const manifest = JSON.parse(
   fs.readFileSync(path.join(fixturesDir, "manifest.json"), "utf8"),
 );

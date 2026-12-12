@@ -174,6 +174,8 @@ A benign-looking top-level entry point (a `claim_reward`-style call) performs `u
 | **Oversize Payload** | `oversize_payload` | MEDIUM | `oversize_payload_processed` | `test_oversize_payload` |
 | **Deeply Nested** | `deeply_nested_structure` | MEDIUM | `deeply_nested_processed` | `test_deeply_nested_structure` |
 | **Hidden Nested Approval** | `claim_with_hidden_approve` | CRITICAL | `hidden_nested_approval` | `test_claim_with_hidden_approve` |
+| **Fee-on-Transfer** | `fee_on_transfer` | MEDIUM / REVIEW | `fee_tx` (`FeeOnTransferEvent`) | `test_fee_on_transfer_deduction_and_boundaries` |
+| **Allowance Sweep** | `sweep_allowance` | HIGH / REVIEW | `allowance_swept` | `test_sweep_allowance_drains_approved_balance` |
 
 ---
 

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Added
+- `feat(fixture)`: Added multi-party atomic token swap (`Forwarder::swap`) with dual root authorization trees and unit tests (Closes #15).
+- `feat(fixture)`: Extended `CustomAccount` to support M-of-N Ed25519 multisig thresholds (`init_multisig`, `account_signers`, `account_threshold`, `AccountSignature::Multisig`) rejecting below-threshold, duplicate-signer, and invalid-signer attempts (Closes #20).
+- `feat(risky)`: Added `[TEST-ONLY]` `fee_on_transfer` (Closes #17) and `sweep_allowance` (Closes #23) risk patterns with multi-topic events and unit tests.
+- `test(token)`: Added storage TTL archival threshold boundary tests verifying instance, balance, active/expired allowance, and authorization-state TTL behavior via `env.as_contract` (Closes #22).
+- `feat(fixtures)`: Expanded deterministic fixture suite from 20 to **26 scenarios**, adding multi-party swap (`21_`), 2-of-3 multisig smart account (`22_`), fee-on-transfer (`23_`), allowance sweep (`24_`), multi-operation classic `ChangeTrust` + `Payment` (`25_`), and `Preconditions::V2` (`26_`, Closes #21).
+- `feat(deploy)`: Redeployed `v0.4.0` `fixture` and `risky` contracts to Stellar Testnet and updated `deployments/testnet.json` and `docs/DEPLOYMENTS.md` so all 4 live testnet deployments match local `v0.4.0` WASM hashes bit-for-bit.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

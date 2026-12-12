@@ -18,10 +18,12 @@ use soroban_sdk::testutils::{
 };
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::xdr::{
-    ContractEvent, ContractEventBody, ContractId, FeeBumpTransaction, FeeBumpTransactionEnvelope,
-    FeeBumpTransactionExt, FeeBumpTransactionInnerTx, Hash, HostFunction, Int128Parts, Int256Parts,
-    InvokeContractArgs, InvokeHostFunctionOp, Limits, Memo, MuxedAccount, MuxedAccountMed25519,
-    Operation, OperationBody, Preconditions, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol,
+    AccountId, AlphaNum4, Asset, AssetCode4, ChangeTrustAsset, ChangeTrustOp, ContractEvent,
+    ContractEventBody, ContractId, Duration as XdrDuration, FeeBumpTransaction,
+    FeeBumpTransactionEnvelope, FeeBumpTransactionExt, FeeBumpTransactionInnerTx, Hash,
+    HostFunction, Int128Parts, Int256Parts, InvokeContractArgs, InvokeHostFunctionOp, LedgerBounds,
+    Limits, Memo, MuxedAccount, MuxedAccountMed25519, Operation, OperationBody, PaymentOp,
+    Preconditions, PreconditionsV2, PublicKey, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol,
     ScVal, ScVec, SequenceNumber, SorobanAddressCredentials, SorobanAuthorizationEntry,
     SorobanAuthorizedFunction, SorobanAuthorizedInvocation, SorobanCredentials, TimeBounds,
     TimePoint, Transaction, TransactionEnvelope, TransactionExt, TransactionV1Envelope,
@@ -32,7 +34,7 @@ use soroban_sdk::{
     Val, symbol_short, vec,
 };
 
-use crate::{CustomAccount, Forwarder, ForwarderClient, Meta, Mode};
+use crate::{CustomAccount, CustomAccountClient, Forwarder, ForwarderClient, Meta, Mode};
 
 #[allow(dead_code)]
 #[path = "../../risky/src/contract.rs"]
@@ -1526,7 +1528,415 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
         scenarios.push(("20_values_guarded_mutation_result.json".to_string(), fix));
     }
 
-    // 21. Risky Pattern: Hidden Nested Approval Callback
+    // 21. Multi-Party Atomic Token Swap (Two Independent Root Authorizers)
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let sac_a = env.register_stellar_asset_contract_v2(admin.clone());
+        let sac_b = env.register_stellar_asset_contract_v2(admin);
+        let token_a = sac_a.address();
+        let token_b = sac_b.address();
+
+        let user_a = Address::generate(&env);
+        let user_b = Address::generate(&env);
+        StellarAssetClient::new(&env, &token_a).mint(&user_a, &2_000);
+        StellarAssetClient::new(&env, &token_b).mint(&user_b, &1_000);
+
+        let forwarder_id = env.register(Forwarder, ());
+        let client = ForwarderClient::new(&env, &forwarder_id);
+
+        let amount_a = 400_i128;
+        let amount_b = 200_i128;
+        client.swap(&user_a, &token_a, &amount_a, &user_b, &token_b, &amount_b);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, user_a.clone()),
+            to_scval(&env, token_a.clone()),
+            to_scval(&env, amount_a),
+            to_scval(&env, user_b.clone()),
+            to_scval(&env, token_b.clone()),
+            to_scval(&env, amount_b),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Atomic two-party swap requiring independent authorizations from both user_a and user_b"
+                .to_string(),
+            call_stack: std::vec![
+                "Forwarder.swap(user_a, token_a, amount_a, user_b, token_b, amount_b)".to_string(),
+                "TokenA.transfer(user_a, user_b, 400)".to_string(),
+                "TokenB.transfer(user_b, user_a, 200)".to_string(),
+            ],
+            authorizers: std::vec![
+                AuthorizerSummary {
+                    address: format_address(&user_a),
+                    scope: "Authorizes swap and outgoing leg of 400 TokenA to user_b".to_string(),
+                },
+                AuthorizerSummary {
+                    address: format_address(&user_b),
+                    scope: "Authorizes swap and outgoing leg of 200 TokenB to user_a".to_string(),
+                },
+            ],
+            state_effects: std::vec![
+                "Swap 400 TokenA (user_a -> user_b) atomically for 200 TokenB (user_b -> user_a)"
+                    .to_string(),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec!["MULTI_PARTY_AUTH".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "21_multi_party_atomic_swap",
+            "Multi-Party Atomic Token Swap",
+            "Two independent principals authorize opposing token transfer legs inside one invocation",
+            &forwarder_id,
+            "swap",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("21_multi_party_atomic_swap.json".to_string(), fix));
+    }
+
+    // 22. M-of-N Multisig CustomAccount Authorization (2-of-3 Ed25519)
+    {
+        let ctx = setup_context();
+        let custom_acc = ctx.env.register(CustomAccount, ());
+        let acc_client = CustomAccountClient::new(&ctx.env, &custom_acc);
+        let signers = vec![
+            &ctx.env,
+            BytesN::from_array(&ctx.env, &[1u8; 32]),
+            BytesN::from_array(&ctx.env, &[2u8; 32]),
+            BytesN::from_array(&ctx.env, &[3u8; 32]),
+        ];
+        acc_client.init_multisig(&signers, &2);
+
+        let amount = 350_i128;
+        StellarAssetClient::new(&ctx.env, &ctx.token_addr).mint(&custom_acc, &1_000);
+        ctx.client
+            .forward(&custom_acc, &ctx.token_addr, &ctx.to, &amount);
+
+        let auths = ctx.env.auths();
+        let events = ctx.env.events().all();
+        let args = std::vec![
+            to_scval(&ctx.env, custom_acc.clone()),
+            to_scval(&ctx.env, ctx.token_addr.clone()),
+            to_scval(&ctx.env, ctx.to.clone()),
+            to_scval(&ctx.env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Forward tokens authorized by a 2-of-3 Ed25519 multisig CustomAccount"
+                .to_string(),
+            call_stack: std::vec![
+                "CustomAccount.__check_auth(2-of-3 Ed25519 threshold)".to_string(),
+                "Forwarder.forward(multisig_account, token, to, amount)".to_string(),
+                "Token.transfer(multisig_account, to, amount)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&custom_acc),
+                scope:
+                    "2-of-3 Ed25519 smart account validating threshold signatures via __check_auth"
+                        .to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Debit {} tokens from 2-of-3 multisig smart account; credit recipient",
+                amount
+            )],
+            risk_level: "low".to_string(),
+            warnings: std::vec!["MULTISIG_SMART_ACCOUNT".to_string()],
+        };
+
+        let fix = build_fixture(
+            &ctx.env,
+            "22_multisig_custom_account_auth",
+            "Multisig Smart Account Authorization (2-of-3 Ed25519)",
+            "CustomAccount configured with 3 Ed25519 signers and threshold 2 authorizing a token forward",
+            &ctx.contract_id,
+            "forward",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("22_multisig_custom_account_auth.json".to_string(), fix));
+    }
+
+    // 23. Risky Pattern: Fee-on-Transfer Discrepancy (500 bps = 5%)
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let sender = Address::generate(&env);
+        let recipient = Address::generate(&env);
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let amount = 1_000_i128;
+        let fee_bps = 500_u32;
+        let (net, fee) = risky_client.fee_on_transfer(&sender, &recipient, &amount, &fee_bps);
+        assert_eq!((net, fee), (950, 50));
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, sender.clone()),
+            to_scval(&env, recipient.clone()),
+            to_scval(&env, amount),
+            to_scval(&env, fee_bps),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Fee-on-transfer deducting 5% (500 bps): sender authorizes 1000, recipient receives 950"
+                .to_string(),
+            call_stack: std::vec![
+                "RiskyContract.fee_on_transfer(sender, recipient, 1000, 500)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&sender),
+                scope: "Sender authorizes transfer with 500 bps fee deduction".to_string(),
+            }],
+            state_effects: std::vec![
+                "Emit FeeOnTransferEvent(amount=1000, net_received=950, fee_deducted=50)"
+                    .to_string(),
+            ],
+            risk_level: "review".to_string(),
+            warnings: std::vec!["FEE_ON_TRANSFER_DISCREPANCY".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "23_risky_fee_on_transfer",
+            "Risky Pattern: Fee-on-Transfer Discrepancy",
+            "[TEST-ONLY] Demonstrates discrepancy between authorized transfer amount and net received",
+            &risky_id,
+            "fee_on_transfer",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("23_risky_fee_on_transfer.json".to_string(), fix));
+    }
+
+    // 24. Risky Pattern: Delegated Allowance Sweep
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let owner = Address::generate(&env);
+        let spender = Address::generate(&env);
+        let collector = Address::generate(&env);
+
+        let token_id = env.register(Token, ());
+        let token_client = Sep41TokenClient::new(&env, &token_id);
+        token_client.initialize(
+            &admin,
+            &7,
+            &SorobanString::from_str(&env, "SCSK Token"),
+            &SorobanString::from_str(&env, "SCSK"),
+        );
+        token_client.mint(&owner, &5_000);
+        token_client.approve(&owner, &spender, &2_000, &1_000);
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let amount = 1_500_i128;
+        risky_client.sweep_allowance(&token_id, &spender, &owner, &collector, &amount);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, token_id.clone()),
+            to_scval(&env, spender.clone()),
+            to_scval(&env, owner.clone()),
+            to_scval(&env, collector.clone()),
+            to_scval(&env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Spender sweeps 1500 tokens from owner to collector using prior allowance"
+                .to_string(),
+            call_stack: std::vec![
+                "RiskyContract.sweep_allowance(token, spender, owner, collector, 1500)".to_string(),
+                "Token.transfer_from(spender, owner, collector, 1500)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&spender),
+                scope: "Spender authorizes delegated allowance sweep into collector account"
+                    .to_string(),
+            }],
+            state_effects: std::vec![
+                "Drain 1500 tokens from owner balance to collector via transfer_from".to_string(),
+            ],
+            risk_level: "review".to_string(),
+            warnings: std::vec!["ALLOWANCE_SWEEP".to_string()],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "24_risky_allowance_sweep",
+            "Risky Pattern: Delegated Allowance Sweep",
+            "[TEST-ONLY] Demonstrates spender pulling owner funds to a collector via transfer_from",
+            &risky_id,
+            "sweep_allowance",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("24_risky_allowance_sweep.json".to_string(), fix));
+    }
+
+    // 25. Multi-Operation Classic Envelope (ChangeTrust + Payment)
+    {
+        let issuer = AccountId(PublicKey::PublicKeyTypeEd25519(Uint256([5u8; 32])));
+        let asset_code = AssetCode4(*b"USDC");
+        let usdc = Asset::CreditAlphanum4(AlphaNum4 {
+            asset_code,
+            issuer: issuer.clone(),
+        });
+        let op1 = Operation {
+            source_account: None,
+            body: OperationBody::ChangeTrust(ChangeTrustOp {
+                line: ChangeTrustAsset::CreditAlphanum4(AlphaNum4 {
+                    asset_code: AssetCode4(*b"USDC"),
+                    issuer,
+                }),
+                limit: 1_000_000_000,
+            }),
+        };
+        let op2 = Operation {
+            source_account: None,
+            body: OperationBody::Payment(PaymentOp {
+                destination: MuxedAccount::Ed25519(Uint256([6u8; 32])),
+                asset: usdc,
+                amount: 250_000_000,
+            }),
+        };
+        let tx = Transaction {
+            source_account: MuxedAccount::Ed25519(Uint256([1u8; 32])),
+            fee: 200,
+            seq_num: SequenceNumber(42),
+            cond: Preconditions::None,
+            memo: Memo::None,
+            operations: std::vec![op1, op2].try_into().expect("within ops limits"),
+            ext: TransactionExt::V0,
+        };
+        let tx_envelope_xdr = TransactionEnvelope::Tx(TransactionV1Envelope {
+            tx,
+            signatures: std::vec![].try_into().expect("empty signatures"),
+        })
+        .to_xdr_base64(Limits::none())
+        .expect("valid multi-op XDR");
+
+        let fix = ScenarioFixture {
+            scenario_id: "25_envelope_multi_op_classic".to_string(),
+            name: "Envelope Shape: Multi-Operation Classic (ChangeTrust + Payment)".to_string(),
+            description: "Two-operation classic Stellar transaction exercising multi-op clear-sign summaries"
+                .to_string(),
+            tx_envelope_xdr,
+            auth_entries: std::vec![],
+            expected_events: std::vec![],
+            expected_summary: ExpectedSummary {
+                intent: "Establish USDC trustline (limit 100.0) and send 25.0 USDC payment in one transaction"
+                    .to_string(),
+                call_stack: std::vec![
+                    "Operation[0]: ChangeTrust(USDC, limit=1000000000)".to_string(),
+                    "Operation[1]: Payment(USDC, amount=250000000)".to_string(),
+                ],
+                authorizers: std::vec![],
+                state_effects: std::vec![
+                    "Open or update USDC trustline on source account".to_string(),
+                    "Transfer 250000000 stroops (25.0 USDC) to destination".to_string(),
+                ],
+                risk_level: "low".to_string(),
+                warnings: std::vec!["MULTI_OPERATION_ENVELOPE".to_string()],
+            },
+        };
+        scenarios.push(("25_envelope_multi_op_classic.json".to_string(), fix));
+    }
+
+    // 26. TransactionV1Envelope with Preconditions::V2 (TimeBounds + LedgerBounds + min_seq_num)
+    {
+        let ctx = setup_context();
+        let amount = 125_i128;
+        ctx.client
+            .forward(&ctx.from, &ctx.token_addr, &ctx.to, &amount);
+
+        let auths = ctx.env.auths();
+        let events = ctx.env.events().all();
+        let args = std::vec![
+            to_scval(&ctx.env, ctx.from.clone()),
+            to_scval(&ctx.env, ctx.token_addr.clone()),
+            to_scval(&ctx.env, ctx.to.clone()),
+            to_scval(&ctx.env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Soroban token forward guarded by Preconditions::V2 (TimeBounds, LedgerBounds, min_seq_num)"
+                .to_string(),
+            call_stack: std::vec![
+                "Forwarder.forward(from, token, to, amount)".to_string(),
+                "Token.transfer(from, to, amount)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&ctx.from),
+                scope: "Sender authorizes forward valid only within ledger window 100..2000"
+                    .to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Transfer {} tokens subject to V2 ledger and sequence preconditions",
+                amount
+            )],
+            risk_level: "low".to_string(),
+            warnings: std::vec!["PRECONDITIONS_V2".to_string()],
+        };
+
+        let mut fix = build_fixture(
+            &ctx.env,
+            "26_envelope_preconditions_v2",
+            "Envelope Shape: Preconditions::V2 (LedgerBounds & MinSeqNum)",
+            "TransactionV1Envelope with Preconditions::V2 carrying TimeBounds, LedgerBounds, and min_seq_num",
+            &ctx.contract_id,
+            "forward",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+
+        let env_xdr = TransactionEnvelope::from_xdr_base64(&fix.tx_envelope_xdr, Limits::none())
+            .expect("valid envelope");
+        let TransactionEnvelope::Tx(mut v1) = env_xdr else {
+            panic!("expected V1 envelope");
+        };
+        v1.tx.cond = Preconditions::V2(PreconditionsV2 {
+            time_bounds: Some(TimeBounds {
+                min_time: TimePoint(1_700_000_000),
+                max_time: TimePoint(1_900_000_000),
+            }),
+            ledger_bounds: Some(LedgerBounds {
+                min_ledger: 100,
+                max_ledger: 2_000,
+            }),
+            min_seq_num: Some(SequenceNumber(1)),
+            min_seq_age: XdrDuration(0),
+            min_seq_ledger_gap: 0,
+            extra_signers: std::vec![].try_into().expect("empty extra signers"),
+        });
+        fix.tx_envelope_xdr = TransactionEnvelope::Tx(v1)
+            .to_xdr_base64(Limits::none())
+            .expect("valid V2 preconditions XDR");
+        scenarios.push(("26_envelope_preconditions_v2.json".to_string(), fix));
+    }
+
+    // 27. Risky Pattern: Hidden Nested Approval Callback
     {
         let env = create_env();
         let admin = Address::generate(&env);
@@ -1581,7 +1991,7 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
 
         let fix = build_fixture(
             &env,
-            "21_risky_hidden_nested_approval",
+            "27_risky_hidden_nested_approval",
             "Risky Pattern: Hidden Nested Approval Callback",
             "[TEST-ONLY] Benign-looking claim entry point hides an unlimited token.approve in its sub-invocation tree",
             &risky_id,
@@ -1591,7 +2001,7 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
             events.events(),
             summary,
         );
-        scenarios.push(("21_risky_hidden_nested_approval.json".to_string(), fix));
+        scenarios.push(("27_risky_hidden_nested_approval.json".to_string(), fix));
     }
 
     // Build Manifest with SHA-256 for each file
@@ -1668,8 +2078,8 @@ fn generate_and_verify_reproducible_fixtures() {
 #[test]
 fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
     let (scenarios, manifest) = generate_all_fixtures();
-    assert_eq!(scenarios.len(), 21);
-    assert_eq!(manifest.files.len(), 21);
+    assert_eq!(scenarios.len(), 27);
+    assert_eq!(manifest.files.len(), 27);
 
     for (filename, fix) in &scenarios {
         // 1. Decode TransactionEnvelope XDR and re-encode bit-for-bit
@@ -1690,39 +2100,43 @@ fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
             },
             other => panic!("unexpected envelope type in {filename}: {other:?}"),
         };
-        assert_eq!(inner_v1.tx.operations.len(), 1);
-        let OperationBody::InvokeHostFunction(invoke_op) = &inner_v1.tx.operations[0].body else {
-            panic!("expected InvokeHostFunction in {filename}");
-        };
-        assert_eq!(
-            invoke_op.auth.len(),
-            fix.auth_entries.len(),
-            "auth count mismatch between XDR and JSON in {filename}"
-        );
+        assert!(!inner_v1.tx.operations.is_empty());
 
-        // 2. Decode every SorobanAuthorizationEntry XDR and assert match with JSON
-        for (idx, auth_fix) in fix.auth_entries.iter().enumerate() {
-            let decoded_entry =
-                SorobanAuthorizationEntry::from_xdr_base64(&auth_fix.entry_xdr, Limits::none())
-                    .unwrap_or_else(|e| panic!("invalid entry_xdr[{idx}] in {filename}: {e}"));
+        if let OperationBody::InvokeHostFunction(invoke_op) = &inner_v1.tx.operations[0].body {
             assert_eq!(
-                decoded_entry
-                    .to_xdr_base64(Limits::none())
-                    .expect("re-encode entry"),
-                auth_fix.entry_xdr
+                invoke_op.auth.len(),
+                fix.auth_entries.len(),
+                "auth count mismatch between XDR and JSON in {filename}"
             );
-            assert_eq!(
-                decoded_entry, invoke_op.auth[idx],
-                "auth entry {idx} in JSON must match TransactionEnvelope op.auth in {filename}"
-            );
-            let SorobanAuthorizedFunction::ContractFn(cf) = &decoded_entry.root_invocation.function
-            else {
-                panic!("expected ContractFn in {filename}");
-            };
-            assert_eq!(
-                cf.function_name.to_utf8_string_lossy(),
-                auth_fix.root_invocation.function
-            );
+
+            // 2. Decode every SorobanAuthorizationEntry XDR and assert match with JSON
+            for (idx, auth_fix) in fix.auth_entries.iter().enumerate() {
+                let decoded_entry =
+                    SorobanAuthorizationEntry::from_xdr_base64(&auth_fix.entry_xdr, Limits::none())
+                        .unwrap_or_else(|e| panic!("invalid entry_xdr[{idx}] in {filename}: {e}"));
+                assert_eq!(
+                    decoded_entry
+                        .to_xdr_base64(Limits::none())
+                        .expect("re-encode entry"),
+                    auth_fix.entry_xdr
+                );
+                assert_eq!(
+                    decoded_entry, invoke_op.auth[idx],
+                    "auth entry {idx} in JSON must match TransactionEnvelope op.auth in {filename}"
+                );
+                let SorobanAuthorizedFunction::ContractFn(cf) =
+                    &decoded_entry.root_invocation.function
+                else {
+                    panic!("expected ContractFn in {filename}");
+                };
+                assert_eq!(
+                    cf.function_name.to_utf8_string_lossy(),
+                    auth_fix.root_invocation.function
+                );
+            }
+        } else {
+            // Classic multi-op envelope has no Soroban auth entries
+            assert!(fix.auth_entries.is_empty());
         }
 
         // 3. Decode every ContractEvent XDR and verify topic counts match JSON

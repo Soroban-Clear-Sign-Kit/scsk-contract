@@ -101,9 +101,39 @@
       "scenario_id": "20_values_guarded_mutation_result",
       "description": "Values & Errors: Fallible Result<i128, ValuesError> Entry Point"
     },
-    "21_risky_hidden_nested_approval.json": {
-      "sha256": "73869074f87af183340a07b93d5433224c944fe808f4c1995c8d14338eb5a370",
-      "scenario_id": "21_risky_hidden_nested_approval",
+    "21_multi_party_atomic_swap.json": {
+      "sha256": "6df374be5ced461547da61ec9ef938fe88f10fe05fc625e73f9ad359a29e2949",
+      "scenario_id": "21_multi_party_atomic_swap",
+      "description": "Multi-Party Atomic Token Swap"
+    },
+    "22_multisig_custom_account_auth.json": {
+      "sha256": "f92a2de9114537ee3af11165d6c0b6c3c3947384bd5fffed5d7a830d9707f2b0",
+      "scenario_id": "22_multisig_custom_account_auth",
+      "description": "Multisig Smart Account Authorization (2-of-3 Ed25519)"
+    },
+    "23_risky_fee_on_transfer.json": {
+      "sha256": "aac64b7d95d858d01bbe99ff3250ae2b5e72543491aa787fe0e5f6e58839ed68",
+      "scenario_id": "23_risky_fee_on_transfer",
+      "description": "Risky Pattern: Fee-on-Transfer Discrepancy"
+    },
+    "24_risky_allowance_sweep.json": {
+      "sha256": "32c5fd211a6f34ebcc50ae1f44ee44e341bc457f7d89293f53eae132a37b79e5",
+      "scenario_id": "24_risky_allowance_sweep",
+      "description": "Risky Pattern: Delegated Allowance Sweep"
+    },
+    "25_envelope_multi_op_classic.json": {
+      "sha256": "2496a97aba3a01d07e8b6a243bdc3450ca89a784ac1b119d6eea85b3e1e745bb",
+      "scenario_id": "25_envelope_multi_op_classic",
+      "description": "Envelope Shape: Multi-Operation Classic (ChangeTrust + Payment)"
+    },
+    "26_envelope_preconditions_v2.json": {
+      "sha256": "722ceba7dab1fd16673f1a22b46542314f415d1e956b03fa44455d5e61caaf8a",
+      "scenario_id": "26_envelope_preconditions_v2",
+      "description": "Envelope Shape: Preconditions::V2 (LedgerBounds & MinSeqNum)"
+    },
+    "27_risky_hidden_nested_approval.json": {
+      "sha256": "a0394688388afc59589109bbddb7d12a652e9464d5d28d0aa4c22967007b2960",
+      "scenario_id": "27_risky_hidden_nested_approval",
       "description": "Risky Pattern: Hidden Nested Approval Callback"
     }
   }
