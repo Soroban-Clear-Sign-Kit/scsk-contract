@@ -9,7 +9,10 @@ mod test {
     use super::*;
     use soroban_sdk::{
         Address, Env, IntoVal, String, Symbol,
-        testutils::{Address as _, Events, Ledger as _},
+        testutils::{
+            Address as _, Events, Ledger as _,
+            storage::{Instance as _, Persistent as _},
+        },
     };
 
     fn setup(env: &Env) -> (TokenClient<'_>, Address, Address, Address) {
@@ -721,6 +724,105 @@ mod test {
         assert_eq!(client.decimals(), 7);
         assert_eq!(client.name(), String::from_str(&env, "Token"));
         assert_eq!(client.symbol(), String::from_str(&env, "TKN"));
+    }
+
+    #[test]
+    fn test_ttl_boundary_extensions_instance_balance_allowance_state() {
+        const DAY_IN_LEDGERS: u32 = 17_280;
+        const INSTANCE_BUMP: u32 = 7 * DAY_IN_LEDGERS; // 120_960
+        const PERSISTENT_BUMP: u32 = 30 * DAY_IN_LEDGERS; // 518_400
+
+        let env = Env::default();
+        let (client, _admin, user1, user2) = setup(&env);
+        let contract_id = client.address.clone();
+        env.mock_all_auths();
+
+        client.mint(&user1, &1_000);
+        client.approve(&user1, &user2, &500, &200_000);
+        client.set_authorized(&user1, &true);
+
+        // 1. Above threshold (10_000 < 1 day = 17_280): remaining TTL is still above
+        //    threshold (6d for instance, 29d for persistent), so reads MUST NOT bump.
+        env.ledger().with_mut(|l| {
+            l.sequence_number = 10_000;
+        });
+
+        assert_eq!(client.balance(&user1), 1_000);
+        assert_eq!(client.allowance(&user1, &user2), 500);
+        assert!(client.authorized(&user1));
+
+        let (inst_ttl, bal_ttl, allow_ttl, state_ttl) = env.as_contract(&contract_id, || {
+            (
+                env.storage().instance().get_ttl(),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Balance(user1.clone())),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Allowance(AllowanceDataKey {
+                        from: user1.clone(),
+                        spender: user2.clone(),
+                    })),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::State(user1.clone())),
+            )
+        });
+
+        assert_eq!(inst_ttl, INSTANCE_BUMP - 10_000);
+        assert_eq!(bal_ttl, PERSISTENT_BUMP - 10_000);
+        assert_eq!(allow_ttl, PERSISTENT_BUMP - 10_000);
+        assert_eq!(state_ttl, PERSISTENT_BUMP - 10_000);
+
+        // 2. Below threshold (20_000 > 1 day = 17_280): remaining TTL drops below
+        //    threshold, so reads/writes MUST extend instance and persistent entries
+        //    to their full bump amounts.
+        env.ledger().with_mut(|l| {
+            l.sequence_number = 20_000;
+        });
+
+        assert_eq!(client.balance(&user1), 1_000);
+        assert_eq!(client.allowance(&user1, &user2), 500);
+        client.set_authorized(&user1, &true);
+
+        let (inst_ttl, bal_ttl, allow_ttl, state_ttl) = env.as_contract(&contract_id, || {
+            (
+                env.storage().instance().get_ttl(),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Balance(user1.clone())),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Allowance(AllowanceDataKey {
+                        from: user1.clone(),
+                        spender: user2.clone(),
+                    })),
+                env.storage()
+                    .persistent()
+                    .get_ttl(&DataKey::State(user1.clone())),
+            )
+        });
+
+        assert_eq!(inst_ttl, INSTANCE_BUMP);
+        assert_eq!(bal_ttl, PERSISTENT_BUMP);
+        assert_eq!(allow_ttl, PERSISTENT_BUMP);
+        assert_eq!(state_ttl, PERSISTENT_BUMP);
+
+        // 3. Advance past allowance expiration_ledger (200_000): expired allowance
+        //    returns 0 and MUST NOT bump its persistent TTL.
+        env.ledger().with_mut(|l| {
+            l.sequence_number = 200_001;
+        });
+        assert_eq!(client.allowance(&user1, &user2), 0);
+        let expired_allow_ttl = env.as_contract(&contract_id, || {
+            env.storage()
+                .persistent()
+                .get_ttl(&DataKey::Allowance(AllowanceDataKey {
+                    from: user1.clone(),
+                    spender: user2.clone(),
+                }))
+        });
+        assert_eq!(expired_allow_ttl, PERSISTENT_BUMP - (200_001 - 20_000));
     }
 }
 

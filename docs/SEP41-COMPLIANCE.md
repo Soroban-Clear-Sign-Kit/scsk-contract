@@ -89,7 +89,7 @@ const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS; //
    - `read_balance` and `write_balance` extend the TTL of the `DataKey::Balance(id)` entry.
    - `read_allowance` and `write_allowance` extend the TTL of valid `DataKey::Allowance(...)` entries.
    - `set_authorized` extends the TTL of `DataKey::State(id)`.
-3. Verified in test: `test::test_ttl_extension_instance_and_persistent`.
+3. Verified in tests: `test::test_ttl_extension_instance_and_persistent` and `test::test_ttl_boundary_extensions_instance_balance_allowance_state` (exact threshold-boundary no-op vs. bump assertions for instance, balance, active/expired allowance, and authorization state entries).
 
 ---
 
