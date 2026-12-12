@@ -78,6 +78,28 @@ pub struct CustomStruct {
 
 ---
 
-## 4. Test Verification
+## 4. Structured Contract Errors (`#[contracterror]`) & `Result<T, E>`
 
-All 18 tests in `contracts/values/src/test.rs` pass, verifying both value roundtripping (input matches output) and exact event emissions matching the expected multi-topic schemas.
+To support testing simulation diffing and structured error decoding (`ScVal::Error(ScError::Contract(u32))`), `contracts/values` defines `ValuesError` and two fallible entry points:
+
+```rust
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum ValuesError {
+    InvalidValue = 101,
+    ThresholdExceeded = 102,
+    OperationForbidden = 103,
+}
+```
+
+| Function | Authorization | Ok Behavior | Error Variants |
+| :--- | :--- | :--- | :--- |
+| `check_value(env, val) -> Result<i128, ValuesError>` | None (read-only) | Returns `Ok(val)` for `0 <= val <= 1000` | `InvalidValue (101)` if `< 0`; `ThresholdExceeded (102)` if `> 1000` |
+| `guarded_mutation(env, caller, amount) -> Result<i128, ValuesError>` | `caller.require_auth()` | Emits 3-topic `ResultOkEvent` (`["values", "result_ok", caller]`) and returns `Ok(amount)` | `OperationForbidden (103)` if `== 0`; `InvalidValue (101)` if `< 0`; `ThresholdExceeded (102)` if `> 1000` (zero events emitted on `Err`) |
+
+---
+
+## 5. Test Verification
+
+All 21 tests in `contracts/values/src/test.rs` pass, verifying value roundtripping, multi-topic event schemas, structured `Result<T, ValuesError>` variants, and caller authorization enforcement.

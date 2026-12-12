@@ -1,7 +1,23 @@
 use soroban_sdk::{
     Address, Bytes, BytesN, Duration, Env, I256, Map, String, Symbol, Timepoint, U256, Vec,
-    contract, contractevent, contractimpl, contracttype,
+    contract, contracterror, contractevent, contractimpl, contracttype,
 };
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum ValuesError {
+    InvalidValue = 101,
+    ThresholdExceeded = 102,
+    OperationForbidden = 103,
+}
+
+#[contractevent(topics = ["values", "result_ok"], data_format = "single-value")]
+pub struct ResultOkEvent {
+    #[topic]
+    pub caller: Address,
+    pub value: i128,
+}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -301,5 +317,38 @@ impl ValuesContract {
         }
         .publish(&env);
         val
+    }
+
+    /// Read-only fallible entry point returning `Result<i128, ValuesError>` to exercise
+    /// structured `#[contracterror]` (`ScError::Contract(u32)`) decoding.
+    pub fn check_value(_env: Env, val: i128) -> Result<i128, ValuesError> {
+        if val < 0 {
+            return Err(ValuesError::InvalidValue);
+        }
+        if val > 1_000 {
+            return Err(ValuesError::ThresholdExceeded);
+        }
+        Ok(val)
+    }
+
+    /// Authorized fallible entry point returning `Result<i128, ValuesError>`.
+    /// Emits `ResultOkEvent` only on `Ok`; emits zero events on `Err`.
+    pub fn guarded_mutation(env: Env, caller: Address, amount: i128) -> Result<i128, ValuesError> {
+        caller.require_auth();
+        if amount == 0 {
+            return Err(ValuesError::OperationForbidden);
+        }
+        if amount < 0 {
+            return Err(ValuesError::InvalidValue);
+        }
+        if amount > 1_000 {
+            return Err(ValuesError::ThresholdExceeded);
+        }
+        ResultOkEvent {
+            caller,
+            value: amount,
+        }
+        .publish(&env);
+        Ok(amount)
     }
 }

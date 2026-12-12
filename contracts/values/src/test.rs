@@ -590,3 +590,74 @@ fn test_echo_struct() {
         ]
     );
 }
+
+#[test]
+fn test_check_value_ok_and_errors() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+
+    assert_eq!(client.try_check_value(&0), Ok(Ok(0)));
+    assert_eq!(client.try_check_value(&500), Ok(Ok(500)));
+    assert_eq!(client.try_check_value(&1_000), Ok(Ok(1_000)));
+    assert_eq!(
+        client.try_check_value(&-1),
+        Err(Ok(ValuesError::InvalidValue))
+    );
+    assert_eq!(
+        client.try_check_value(&1_001),
+        Err(Ok(ValuesError::ThresholdExceeded))
+    );
+}
+
+#[test]
+fn test_guarded_mutation_ok_emits_event_and_errors_emit_nothing() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, contract_id) = setup(&env);
+    let caller = Address::generate(&env);
+
+    assert_eq!(client.try_guarded_mutation(&caller, &250), Ok(Ok(250)));
+    assert_eq!(
+        env.events().all(),
+        vec![
+            &env,
+            (
+                contract_id.clone(),
+                (
+                    Symbol::new(&env, "values"),
+                    Symbol::new(&env, "result_ok"),
+                    caller.clone(),
+                )
+                    .into_val(&env),
+                250_i128.into_val(&env),
+            )
+        ]
+    );
+
+    assert_eq!(
+        client.try_guarded_mutation(&caller, &0),
+        Err(Ok(ValuesError::OperationForbidden))
+    );
+    assert!(env.events().all().events().is_empty());
+
+    assert_eq!(
+        client.try_guarded_mutation(&caller, &-5),
+        Err(Ok(ValuesError::InvalidValue))
+    );
+    assert!(env.events().all().events().is_empty());
+
+    assert_eq!(
+        client.try_guarded_mutation(&caller, &2_000),
+        Err(Ok(ValuesError::ThresholdExceeded))
+    );
+    assert!(env.events().all().events().is_empty());
+}
+
+#[test]
+#[should_panic]
+fn test_guarded_mutation_requires_caller_auth() {
+    let env = Env::default();
+    let (client, _contract_id) = setup(&env);
+    let caller = Address::generate(&env);
+    let _ = client.guarded_mutation(&caller, &100);
+}
