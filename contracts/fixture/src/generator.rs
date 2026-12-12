@@ -18,16 +18,18 @@ use soroban_sdk::testutils::{
 };
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::xdr::{
-    AccountId, AlphaNum4, Asset, AssetCode4, ChangeTrustAsset, ChangeTrustOp, ContractEvent,
-    ContractEventBody, ContractId, Duration as XdrDuration, FeeBumpTransaction,
-    FeeBumpTransactionEnvelope, FeeBumpTransactionExt, FeeBumpTransactionInnerTx, Hash,
-    HostFunction, Int128Parts, Int256Parts, InvokeContractArgs, InvokeHostFunctionOp, LedgerBounds,
-    Limits, Memo, MuxedAccount, MuxedAccountMed25519, Operation, OperationBody, PaymentOp,
-    Preconditions, PreconditionsV2, PublicKey, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol,
-    ScVal, ScVec, SequenceNumber, SorobanAddressCredentials, SorobanAuthorizationEntry,
-    SorobanAuthorizedFunction, SorobanAuthorizedInvocation, SorobanCredentials, TimeBounds,
-    TimePoint, Transaction, TransactionEnvelope, TransactionExt, TransactionV1Envelope,
-    UInt128Parts, UInt256Parts, Uint256, VecM, WriteXdr,
+    AccountId, AlphaNum4, Asset, AssetCode4, BytesM, ChangeTrustAsset, ChangeTrustOp,
+    ContractEvent, ContractEventBody, ContractExecutable, ContractId, ContractIdPreimage,
+    ContractIdPreimageFromAddress, CreateContractArgsV2, Duration as XdrDuration,
+    FeeBumpTransaction, FeeBumpTransactionEnvelope, FeeBumpTransactionExt,
+    FeeBumpTransactionInnerTx, Hash, HostFunction, Int128Parts, Int256Parts, InvokeContractArgs,
+    InvokeHostFunctionOp, LedgerBounds, Limits, Memo, MuxedAccount, MuxedAccountMed25519,
+    Operation, OperationBody, PaymentOp, Preconditions, PreconditionsV2, PublicKey, ReadXdr,
+    ScAddress, ScBytes, ScString, ScSymbol, ScVal, ScVec, SequenceNumber,
+    SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
+    SorobanAuthorizedInvocation, SorobanCredentials, TimeBounds, TimePoint, Transaction,
+    TransactionEnvelope, TransactionExt, TransactionV1Envelope, UInt128Parts, UInt256Parts,
+    Uint256, VecM, WriteXdr,
 };
 use soroban_sdk::{
     Address, Bytes, BytesN, Env, I256, IntoVal, Map, String as SorobanString, Symbol, TryFromVal,
@@ -51,6 +53,13 @@ use token_contract::{Token, TokenClient as Sep41TokenClient};
 use values_contract::{CustomStruct, ValuesContract, ValuesContractClient};
 
 const DUMMY_UPGRADE_WASM: &[u8] = include_bytes!("../../risky/test_fixtures/dummy_upgrade.wasm");
+
+fn dummy_upgrade_wasm_hash() -> [u8; 32] {
+    let digest = Sha256::digest(DUMMY_UPGRADE_WASM);
+    let mut hash = [0u8; 32];
+    hash.copy_from_slice(&digest);
+    hash
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ScenarioFixture {
@@ -267,58 +276,20 @@ fn invocation_to_xdr(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_fixture(
-    env: &Env,
+fn build_fixture_with_host_function(
     scenario_id: &str,
     name: &str,
     description: &str,
-    contract_addr: &Address,
-    fn_name: &str,
-    args: Vec<ScVal>,
-    auths: &[(Address, AuthorizedInvocation)],
+    host_function: HostFunction,
+    auth_entries_xdr: Vec<SorobanAuthorizationEntry>,
+    auth_fixtures: Vec<AuthEntryFixture>,
     events: &[ContractEvent],
     summary: ExpectedSummary,
 ) -> ScenarioFixture {
-    let mut auth_fixtures = Vec::new();
-    let mut auth_entries_xdr: Vec<SorobanAuthorizationEntry> = Vec::new();
-
-    for (addr, root_inv) in auths {
-        let (root_xdr, root_fixture) = invocation_to_xdr(env, root_inv);
-        let sc_addr = build_sc_address(env, addr);
-
-        let entry = SorobanAuthorizationEntry {
-            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
-                address: sc_addr,
-                nonce: 0,
-                signature_expiration_ledger: 1000,
-                signature: ScVal::Void,
-            }),
-            root_invocation: root_xdr,
-        };
-
-        let entry_b64 = entry
-            .to_xdr_base64(Limits::none())
-            .expect("valid entry XDR");
-
-        auth_entries_xdr.push(entry);
-        auth_fixtures.push(AuthEntryFixture {
-            address: format_address(addr),
-            credentials_type: "address".to_string(),
-            root_invocation: root_fixture,
-            entry_xdr: entry_b64,
-        });
-    }
-
-    // Build root host function
-    let sc_contract = build_sc_address(env, contract_addr);
     let op = Operation {
         source_account: None,
         body: OperationBody::InvokeHostFunction(InvokeHostFunctionOp {
-            host_function: HostFunction::InvokeContract(InvokeContractArgs {
-                contract_address: sc_contract,
-                function_name: ScSymbol(fn_name.as_bytes().try_into().expect("valid symbol")),
-                args: args.try_into().expect("within args limits"),
-            }),
+            host_function,
             auth: auth_entries_xdr.try_into().expect("within auth limits"),
         }),
     };
@@ -376,6 +347,68 @@ fn build_fixture(
         expected_events: event_fixtures,
         expected_summary: summary,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_fixture(
+    env: &Env,
+    scenario_id: &str,
+    name: &str,
+    description: &str,
+    contract_addr: &Address,
+    fn_name: &str,
+    args: Vec<ScVal>,
+    auths: &[(Address, AuthorizedInvocation)],
+    events: &[ContractEvent],
+    summary: ExpectedSummary,
+) -> ScenarioFixture {
+    let mut auth_fixtures = Vec::new();
+    let mut auth_entries_xdr: Vec<SorobanAuthorizationEntry> = Vec::new();
+
+    for (addr, root_inv) in auths {
+        let (root_xdr, root_fixture) = invocation_to_xdr(env, root_inv);
+        let sc_addr = build_sc_address(env, addr);
+
+        let entry = SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+                address: sc_addr,
+                nonce: 0,
+                signature_expiration_ledger: 1000,
+                signature: ScVal::Void,
+            }),
+            root_invocation: root_xdr,
+        };
+
+        let entry_b64 = entry
+            .to_xdr_base64(Limits::none())
+            .expect("valid entry XDR");
+
+        auth_entries_xdr.push(entry);
+        auth_fixtures.push(AuthEntryFixture {
+            address: format_address(addr),
+            credentials_type: "address".to_string(),
+            root_invocation: root_fixture,
+            entry_xdr: entry_b64,
+        });
+    }
+
+    let sc_contract = build_sc_address(env, contract_addr);
+    let host_function = HostFunction::InvokeContract(InvokeContractArgs {
+        contract_address: sc_contract,
+        function_name: ScSymbol(fn_name.as_bytes().try_into().expect("valid symbol")),
+        args: args.try_into().expect("within args limits"),
+    });
+
+    build_fixture_with_host_function(
+        scenario_id,
+        name,
+        description,
+        host_function,
+        auth_entries_xdr,
+        auth_fixtures,
+        events,
+        summary,
+    )
 }
 
 fn create_env() -> Env {
@@ -1936,6 +1969,107 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
         scenarios.push(("26_envelope_preconditions_v2.json".to_string(), fix));
     }
 
+    // 27. HostFunction::UploadContractWasm
+    {
+        let wasm_hash = dummy_upgrade_wasm_hash();
+        let wasm_hash_hex = hex::encode(wasm_hash);
+
+        let summary = ExpectedSummary {
+            intent: std::format!(
+                "Upload {} bytes of executable Wasm bytecode to the ledger under hash {}",
+                DUMMY_UPGRADE_WASM.len(),
+                wasm_hash_hex
+            ),
+            call_stack: std::vec![std::format!(
+                "HostFunction::UploadContractWasm(wasm_hash={}, wasm_size={})",
+                wasm_hash_hex,
+                DUMMY_UPGRADE_WASM.len()
+            )],
+            authorizers: std::vec![],
+            state_effects: std::vec![std::format!(
+                "Store new contract bytecode in the ledger under Wasm hash {}",
+                wasm_hash_hex
+            )],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec!["UPLOAD_CONTRACT_WASM".to_string()],
+        };
+
+        let fix = build_fixture_with_host_function(
+            "27_host_function_upload_wasm",
+            "Host Function: UploadContractWasm",
+            "Uploads executable Wasm bytecode to the ledger without instantiating a contract",
+            HostFunction::UploadContractWasm(
+                BytesM::try_from(DUMMY_UPGRADE_WASM.to_vec()).expect("within wasm limits"),
+            ),
+            std::vec![],
+            std::vec![],
+            &[],
+            summary,
+        );
+        scenarios.push(("27_host_function_upload_wasm.json".to_string(), fix));
+    }
+
+    // 28. HostFunction::CreateContractV2 with constructor arguments and deterministic salt
+    {
+        let env = create_env();
+        let deployer = Address::generate(&env);
+        let admin = Address::generate(&env);
+
+        let wasm_hash = dummy_upgrade_wasm_hash();
+        let wasm_hash_hex = hex::encode(wasm_hash);
+        let salt = Uint256([7u8; 32]);
+        let salt_hex = hex::encode(salt.0);
+
+        let constructor_args: VecM<ScVal> = std::vec![
+            to_scval(&env, admin.clone()),
+            to_scval(&env, 1_000_000_i128),
+            to_scval(&env, Symbol::new(&env, "SCSK")),
+        ]
+        .try_into()
+        .expect("within constructor args limits");
+
+        let summary = ExpectedSummary {
+            intent: std::format!(
+                "Deploy a new contract from Wasm {} using deterministic salt {} and 3 constructor arguments",
+                wasm_hash_hex,
+                salt_hex
+            ),
+            call_stack: std::vec![std::format!(
+                "HostFunction::CreateContractV2(wasm_hash={}, salt={}, constructor_args=[admin, 1000000, SCSK])",
+                wasm_hash_hex,
+                salt_hex
+            )],
+            authorizers: std::vec![],
+            state_effects: std::vec![
+                "Instantiate new contract at the address derived from deployer and salt"
+                    .to_string(),
+                "Execute contract constructor with admin, initial supply, and token symbol"
+                    .to_string(),
+            ],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec!["CREATE_CONTRACT_DEPLOYMENT".to_string()],
+        };
+
+        let fix = build_fixture_with_host_function(
+            "28_host_function_create_contract_v2",
+            "Host Function: CreateContractV2 (Deterministic Deploy)",
+            "Deploys a new contract from Wasm with constructor arguments and a deterministic salt",
+            HostFunction::CreateContractV2(CreateContractArgsV2 {
+                contract_id_preimage: ContractIdPreimage::Address(ContractIdPreimageFromAddress {
+                    address: build_sc_address(&env, &deployer),
+                    salt,
+                }),
+                executable: ContractExecutable::Wasm(Hash(wasm_hash)),
+                constructor_args,
+            }),
+            std::vec![],
+            std::vec![],
+            &[],
+            summary,
+        );
+        scenarios.push(("28_host_function_create_contract_v2.json".to_string(), fix));
+    }
+
     // Build Manifest with SHA-256 for each file
     let mut manifest_files = BTreeMap::new();
     for (filename, fix) in &scenarios {
@@ -2010,8 +2144,8 @@ fn generate_and_verify_reproducible_fixtures() {
 #[test]
 fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
     let (scenarios, manifest) = generate_all_fixtures();
-    assert_eq!(scenarios.len(), 26);
-    assert_eq!(manifest.files.len(), 26);
+    assert_eq!(scenarios.len(), 28);
+    assert_eq!(manifest.files.len(), 28);
 
     for (filename, fix) in &scenarios {
         // 1. Decode TransactionEnvelope XDR and re-encode bit-for-bit
@@ -2041,30 +2175,110 @@ fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
                 "auth count mismatch between XDR and JSON in {filename}"
             );
 
-            // 2. Decode every SorobanAuthorizationEntry XDR and assert match with JSON
-            for (idx, auth_fix) in fix.auth_entries.iter().enumerate() {
-                let decoded_entry =
-                    SorobanAuthorizationEntry::from_xdr_base64(&auth_fix.entry_xdr, Limits::none())
+            // 2. Every host function must survive an isolated XDR encode/decode roundtrip
+            let host_fn_xdr = invoke_op
+                .host_function
+                .to_xdr_base64(Limits::none())
+                .expect("encode host function");
+            let decoded_host_fn = HostFunction::from_xdr_base64(&host_fn_xdr, Limits::none())
+                .unwrap_or_else(|e| panic!("invalid host function XDR in {filename}: {e}"));
+            assert_eq!(
+                decoded_host_fn, invoke_op.host_function,
+                "host function roundtrip mismatch in {filename}"
+            );
+            assert_eq!(
+                decoded_host_fn
+                    .to_xdr_base64(Limits::none())
+                    .expect("re-encode host function"),
+                host_fn_xdr,
+                "host function re-encoding mismatch in {filename}"
+            );
+
+            match &invoke_op.host_function {
+                HostFunction::InvokeContract(_) => {
+                    // Decode every SorobanAuthorizationEntry XDR and assert match with JSON
+                    for (idx, auth_fix) in fix.auth_entries.iter().enumerate() {
+                        let decoded_entry = SorobanAuthorizationEntry::from_xdr_base64(
+                            &auth_fix.entry_xdr,
+                            Limits::none(),
+                        )
                         .unwrap_or_else(|e| panic!("invalid entry_xdr[{idx}] in {filename}: {e}"));
-                assert_eq!(
-                    decoded_entry
-                        .to_xdr_base64(Limits::none())
-                        .expect("re-encode entry"),
-                    auth_fix.entry_xdr
-                );
-                assert_eq!(
-                    decoded_entry, invoke_op.auth[idx],
-                    "auth entry {idx} in JSON must match TransactionEnvelope op.auth in {filename}"
-                );
-                let SorobanAuthorizedFunction::ContractFn(cf) =
-                    &decoded_entry.root_invocation.function
-                else {
-                    panic!("expected ContractFn in {filename}");
-                };
-                assert_eq!(
-                    cf.function_name.to_utf8_string_lossy(),
-                    auth_fix.root_invocation.function
-                );
+                        assert_eq!(
+                            decoded_entry
+                                .to_xdr_base64(Limits::none())
+                                .expect("re-encode entry"),
+                            auth_fix.entry_xdr
+                        );
+                        assert_eq!(
+                            decoded_entry, invoke_op.auth[idx],
+                            "auth entry {idx} in JSON must match TransactionEnvelope op.auth in {filename}"
+                        );
+                        let SorobanAuthorizedFunction::ContractFn(cf) =
+                            &decoded_entry.root_invocation.function
+                        else {
+                            panic!("expected ContractFn in {filename}");
+                        };
+                        assert_eq!(
+                            cf.function_name.to_utf8_string_lossy(),
+                            auth_fix.root_invocation.function
+                        );
+                    }
+                }
+                HostFunction::UploadContractWasm(wasm) => {
+                    assert!(
+                        fix.auth_entries.is_empty(),
+                        "UploadContractWasm fixture must not carry auth entries in {filename}"
+                    );
+                    assert_eq!(
+                        wasm.as_slice(),
+                        DUMMY_UPGRADE_WASM,
+                        "uploaded Wasm must match dummy_upgrade.wasm in {filename}"
+                    );
+                    assert!(
+                        fix.expected_summary
+                            .warnings
+                            .iter()
+                            .any(|w| w == "UPLOAD_CONTRACT_WASM"),
+                        "missing UPLOAD_CONTRACT_WASM warning in {filename}"
+                    );
+                }
+                HostFunction::CreateContractV2(args) => {
+                    assert!(
+                        fix.auth_entries.is_empty(),
+                        "CreateContractV2 fixture must not carry auth entries in {filename}"
+                    );
+                    assert_eq!(
+                        args.constructor_args.len(),
+                        3,
+                        "expected 3 constructor arguments in {filename}"
+                    );
+
+                    let ContractIdPreimage::Address(preimage) = &args.contract_id_preimage else {
+                        panic!("expected ContractIdPreimage::Address in {filename}");
+                    };
+                    assert_eq!(
+                        preimage.salt,
+                        Uint256([7u8; 32]),
+                        "unexpected deterministic salt in {filename}"
+                    );
+
+                    let ContractExecutable::Wasm(wasm_hash) = &args.executable else {
+                        panic!("expected ContractExecutable::Wasm in {filename}");
+                    };
+                    let expected_wasm_hash = dummy_upgrade_wasm_hash();
+                    assert_eq!(
+                        wasm_hash.0, expected_wasm_hash,
+                        "CreateContractV2 executable must reference dummy_upgrade.wasm in {filename}"
+                    );
+                    assert!(
+                        fix.expected_summary
+                            .warnings
+                            .iter()
+                            .any(|w| w == "CREATE_CONTRACT_DEPLOYMENT"),
+                        "missing CREATE_CONTRACT_DEPLOYMENT warning in {filename}"
+                    );
+                }
+                other => panic!("unexpected host function in {filename}: {other:?}"),
             }
         } else {
             // Classic multi-op envelope has no Soroban auth entries

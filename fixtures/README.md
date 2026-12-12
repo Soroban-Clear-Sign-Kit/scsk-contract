@@ -10,7 +10,7 @@ These fixtures serve as the canonical reference data for verifying Soroban Clear
 
 The fixtures in this directory are generated deterministically using the test generator in `contracts/fixture/src/generator.rs`. All transaction envelopes, authorization credentials, event streams, and cryptographic hashes are derived without relying on external network requests or random seeds.
 
-To regenerate and verify all 26 fixtures locally:
+To regenerate and verify all 28 fixtures locally:
 
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
@@ -185,4 +185,20 @@ Each scenario file contains an unsigned transaction envelope, authorization tree
 | `24_risky_allowance_sweep.json` | `24_risky_allowance_sweep` | `risky` | Risky Pattern: Delegated Allowance Sweep | `review` |
 | `25_envelope_multi_op_classic.json` | `25_envelope_multi_op_classic` | `classic` | Envelope Shape: Multi-Operation Classic (`ChangeTrust` + `Payment`) | `low` |
 | `26_envelope_preconditions_v2.json` | `26_envelope_preconditions_v2` | `fixture` | Envelope Shape: `Preconditions::V2` (`LedgerBounds` + `min_seq_num`) | `low` |
+| `27_host_function_upload_wasm.json` | `27_host_function_upload_wasm` | `host` | Host Function: `UploadContractWasm` | `blocked` |
+| `28_host_function_create_contract_v2.json` | `28_host_function_create_contract_v2` | `host` | Host Function: `CreateContractV2` (Deterministic Deploy) | `blocked` |
+
+---
+
+## Deployment Host Function Scenarios
+
+Unlike the invocation fixtures above, scenarios `27` and `28` wrap deployment host functions instead of `HostFunction::InvokeContract`. They carry no Soroban authorization entries because deployment is authorized by the transaction source account.
+
+### `27_host_function_upload_wasm`
+
+Wraps `HostFunction::UploadContractWasm` with the 6500-byte `contracts/risky/test_fixtures/dummy_upgrade.wasm` module (SHA-256 `300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a`). The fixture represents a transaction that only stores executable bytecode in the ledger, without instantiating a contract. Wallets and decoders should surface the `UPLOAD_CONTRACT_WASM` warning and display the Wasm hash and size before signing.
+
+### `28_host_function_create_contract_v2`
+
+Wraps `HostFunction::CreateContractV2` with the same Wasm hash, a deterministic salt (`0x07` repeated 32 times), and three constructor arguments: an admin address, an initial supply of `1000000` (`i128`), and the `SCSK` symbol. The contract address is derived from the deployer address and the salt, so the fixture is reproducible across runs. Wallets and decoders should surface the `CREATE_CONTRACT_DEPLOYMENT` warning and display the Wasm hash, salt, and constructor arguments before signing.
 
