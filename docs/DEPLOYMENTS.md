@@ -21,6 +21,34 @@ Run the standalone verification script to check Soroban Testnet RPC health, veri
 python scripts/verify-testnet.py
 # Or also compare against locally compiled target/wasm32v1-none/release/*.wasm:
 python scripts/verify-testnet.py --compare-local
+# Or verify via raw JSON-RPC simulateTransaction calls (stdlib only, no stellar CLI required):
+python scripts/verify-testnet.py --simulate-rpc
+```
+
+`--simulate-rpc` constructs a minimal Soroban invoke transaction locally (stdlib XDR encoding), submits it to Soroban JSON-RPC `simulateTransaction` (read-only; no signature, no fees spent), verifies `getLedgerEntries` contract-instance state, and prints decoded simulation metadata for each declared read check.
+
+Expected output (ledger numbers/fees vary):
+
+```text
+==> Checking Soroban RPC health (https://soroban-testnet.stellar.org)...
+    RPC status=healthy latest_ledger=<sequence> protocol_version=<version>
+
+==> Fetching source account sequence for simulation (GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX)...
+    Account sequence=<seq> (next=<seq+1>)
+
+==> [simulate-rpc] Contract `token` (CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B)...
+    PASS  getLedgerEntries instance live, Wasm hash matches 7acc735e830812df.. (xdr=292 bytes)
+    PASS  simulateTransaction `name`
+          minResourceFee=<fee> latestLedger=<sequence>
+          footprint.readOnly=2 footprint.readWrite=0 instructions=<n> diskReadBytes=0 writeBytes=0
+          eventCount=2
+          returnXdr=AAAADgAAAApTQ1NLIFRva2VuAAA=...
+    ...
+==> [simulate-rpc] Contract `fixture` (CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L)...
+    PASS  getLedgerEntries instance live, Wasm hash matches a89aad2a6b876dc6.. (xdr=96 bytes)
+    SKIP  No read_checks declared for this contract
+
+All --simulate-rpc JSON-RPC simulation checks passed.
 ```
 
 ---

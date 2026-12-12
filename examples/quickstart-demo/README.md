@@ -136,6 +136,40 @@ python scripts/verify-testnet.py
 All live Stellar Testnet deployment checks passed.
 ```
 
+### Optional: Raw JSON-RPC simulateTransaction mode (no Stellar CLI)
+
+For a pure-Python JSON-RPC simulation path (stdlib only), run:
+
+```bash
+python scripts/verify-testnet.py --simulate-rpc
+```
+
+This builds a minimal invoke transaction locally, submits it via Soroban JSON-RPC `simulateTransaction` (read-only, no signature, no fees spent), verifies `getLedgerEntries` contract-instance entries, and prints decoded simulation metadata (footprint size, minResourceFee, event count).
+
+Expected output (ledger numbers/fees vary):
+
+```text
+==> Checking Soroban RPC health (https://soroban-testnet.stellar.org)...
+    RPC status=healthy latest_ledger=<sequence> protocol_version=<version>
+
+==> Fetching source account sequence for simulation (GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX)...
+    Account sequence=<seq> (next=<seq+1>)
+
+==> [simulate-rpc] Contract `token` (CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B)...
+    PASS  getLedgerEntries instance live, Wasm hash matches 7acc735e830812df.. (xdr=292 bytes)
+    PASS  simulateTransaction `name`
+          minResourceFee=<fee> latestLedger=<sequence>
+          footprint.readOnly=2 footprint.readWrite=0 instructions=<n> diskReadBytes=0 writeBytes=0
+          eventCount=2
+          returnXdr=AAAADgAAAApTQ1NLIFRva2VuAAA=...
+    ...
+==> [simulate-rpc] Contract `fixture` (CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L)...
+    PASS  getLedgerEntries instance live, Wasm hash matches a89aad2a6b876dc6.. (xdr=96 bytes)
+    SKIP  No read_checks declared for this contract
+
+All --simulate-rpc JSON-RPC simulation checks passed.
+```
+
 ---
 
 ## Step 4 (Optional): Build & Run Rust Contract Tests + Determinism Proof (~1 minute)
