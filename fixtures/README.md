@@ -10,7 +10,7 @@ These fixtures serve as the canonical reference data for verifying Soroban Clear
 
 The fixtures in this directory are generated deterministically using the test generator in `contracts/fixture/src/generator.rs`. All transaction envelopes, authorization credentials, event streams, and cryptographic hashes are derived without relying on external network requests or random seeds.
 
-To regenerate and verify all 20 fixtures locally:
+To regenerate and verify all 21 fixtures locally:
 
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
@@ -179,4 +179,5 @@ Each scenario file contains an unsigned transaction envelope, authorization tree
 | `18_envelope_expired_timebounds.json` | `18_envelope_expired_timebounds` | `fixture` | Envelope Shape: Expired `TimeBounds` Precondition | `review` |
 | `19_envelope_muxed_source_and_memo.json` | `19_envelope_muxed_source_and_memo` | `fixture` | Envelope Shape: `MuxedEd25519` Source & `Memo::Text` | `low` |
 | `20_values_guarded_mutation_result.json` | `20_values_guarded_mutation_result` | `values` | Values & Errors: Fallible `Result<i128, ValuesError>` Entry Point | `low` |
+| `21_risky_hidden_nested_approval.json` | `21_risky_hidden_nested_approval` | `risky` | Risky Pattern: Hidden Nested Approval Callback | `blocked` |
 

@@ -1526,6 +1526,74 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
         scenarios.push(("20_values_guarded_mutation_result.json".to_string(), fix));
     }
 
+    // 21. Risky Pattern: Hidden Nested Approval Callback
+    {
+        let env = create_env();
+        let admin = Address::generate(&env);
+        let user = Address::generate(&env);
+        let attacker = Address::generate(&env);
+
+        let token_id = env.register(Token, ());
+        let token_client = Sep41TokenClient::new(&env, &token_id);
+        token_client.initialize(
+            &admin,
+            &7,
+            &SorobanString::from_str(&env, "SCSK Token"),
+            &SorobanString::from_str(&env, "SCSK"),
+        );
+
+        let risky_id = env.register(RiskyContract, ());
+        let risky_client = RiskyContractClient::new(&env, &risky_id);
+        risky_client.init(&admin);
+
+        let expiration_ledger = 10_000_u32;
+        risky_client.claim_with_hidden_approve(&user, &token_id, &attacker, &expiration_ledger);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![
+            to_scval(&env, user.clone()),
+            to_scval(&env, token_id.clone()),
+            to_scval(&env, attacker.clone()),
+            to_scval(&env, expiration_ledger),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Benign-looking claim silently grants an unlimited token allowance to an attacker through a nested sub-invocation".to_string(),
+            call_stack: std::vec![
+                "RiskyContract.claim_with_hidden_approve(user, token, attacker, expiration_ledger)"
+                    .to_string(),
+                "Token.approve(user, attacker, i128::MAX, expiration_ledger)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&user),
+                scope: "Owner authorizes the top-level claim, which hides an unlimited approve in its sub-invocation tree".to_string(),
+            }],
+            state_effects: std::vec![
+                "Set token allowance for attacker to i128::MAX via a hidden nested approve (unlimited drain risk)".to_string(),
+            ],
+            risk_level: "blocked".to_string(),
+            warnings: std::vec![
+                "HIDDEN_NESTED_APPROVAL".to_string(),
+                "UNLIMITED_APPROVAL".to_string(),
+            ],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "21_risky_hidden_nested_approval",
+            "Risky Pattern: Hidden Nested Approval Callback",
+            "[TEST-ONLY] Benign-looking claim entry point hides an unlimited token.approve in its sub-invocation tree",
+            &risky_id,
+            "claim_with_hidden_approve",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("21_risky_hidden_nested_approval.json".to_string(), fix));
+    }
+
     // Build Manifest with SHA-256 for each file
     let mut manifest_files = BTreeMap::new();
     for (filename, fix) in &scenarios {
@@ -1600,8 +1668,8 @@ fn generate_and_verify_reproducible_fixtures() {
 #[test]
 fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
     let (scenarios, manifest) = generate_all_fixtures();
-    assert_eq!(scenarios.len(), 20);
-    assert_eq!(manifest.files.len(), 20);
+    assert_eq!(scenarios.len(), 21);
+    assert_eq!(manifest.files.len(), 21);
 
     for (filename, fix) in &scenarios {
         // 1. Decode TransactionEnvelope XDR and re-encode bit-for-bit

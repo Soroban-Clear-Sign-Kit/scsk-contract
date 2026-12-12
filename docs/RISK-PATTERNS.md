@@ -143,6 +143,25 @@ Accepts a 4-level deeply nested collection hierarchy to exercise deserializer re
 
 ---
 
+### 2.8. Hidden Nested Approval Callback
+- **Function**: `claim_with_hidden_approve(env, user, token, attacker, expiration_ledger)`
+- **Category**: Deceptive Sub-Invocation / Authorization Risk
+- **Severity**: **CRITICAL**
+
+#### Description
+A benign-looking top-level entry point (a `claim_reward`-style call) performs `user.require_auth()` and then invokes `token.approve(user, attacker, i128::MAX, expiration_ledger)` on a different asset deep inside its sub-invocation tree. The signer sees a harmless claim, while the nested call grants the attacker an unlimited allowance over the user's tokens.
+
+#### Why It Is Risky
+- **Intent Obfuscation**: Wallets and signers that render only the top-level function name and arguments completely miss the allowance being granted one level down.
+- **Unlimited Drain**: The hidden approval uses `i128::MAX`, so the attacker can transfer all current and future tokens of that asset from the victim.
+- **Cross-Asset Deception**: The approved token need not be related to the asset mentioned by the visible claim, making the side effect even harder to notice.
+
+#### Clear-Sign Kit Detection & Safe Alternative
+- **Detection**: Walk the full authorization sub-invocation tree and flag any `approve`/`transfer`/`transfer_from` nested below an unrelated top-level entry point. Emit `HIDDEN_NESTED_APPROVAL` when the nested call is an approval, and `UNLIMITED_APPROVAL` when its amount is `i128::MAX`. Compare the token contract in the nested call against the assets referenced by the visible entry point.
+- **Safe Alternative**: Never grant allowances from a "claim" style entry point. Require a dedicated, explicitly displayed approval flow with exact amounts and short expirations, and verify the full invocation tree before signing.
+
+---
+
 ## 3. Pattern Summary Matrix
 
 | Pattern | Function Name | Risk Level | Event Emitted | Test Name |
@@ -154,6 +173,7 @@ Accepts a 4-level deeply nested collection hierarchy to exercise deserializer re
 | **Large Transfer** | `large_transfer` | HIGH | `large_transfer_executed` | `test_large_transfer` |
 | **Oversize Payload** | `oversize_payload` | MEDIUM | `oversize_payload_processed` | `test_oversize_payload` |
 | **Deeply Nested** | `deeply_nested_structure` | MEDIUM | `deeply_nested_processed` | `test_deeply_nested_structure` |
+| **Hidden Nested Approval** | `claim_with_hidden_approve` | CRITICAL | `hidden_nested_approval` | `test_claim_with_hidden_approve` |
 
 ---
 

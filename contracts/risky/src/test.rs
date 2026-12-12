@@ -135,6 +135,44 @@ fn test_unlimited_approve() {
 }
 
 #[test]
+fn test_claim_with_hidden_approve() {
+    let f = setup_fixture();
+
+    assert_eq!(f.token_client.allowance(&f.user, &f.spender), 0);
+
+    f.client
+        .claim_with_hidden_approve(&f.user, &f.token_address, &f.spender, &1_000);
+
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.contract_id),
+        vec![
+            &f.env,
+            (
+                f.contract_id.clone(),
+                (
+                    Symbol::new(&f.env, "hidden_nested_approval"),
+                    f.user.clone(),
+                    f.spender.clone(),
+                )
+                    .into_val(&f.env),
+                i128::MAX.into_val(&f.env),
+            ),
+        ]
+    );
+
+    assert_eq!(f.token_client.allowance(&f.user, &f.spender), i128::MAX);
+}
+
+#[test]
+#[should_panic]
+fn test_claim_with_hidden_approve_fails_without_user_auth() {
+    let f = setup_fixture();
+    f.env.set_auths(&[]);
+    f.client
+        .claim_with_hidden_approve(&f.user, &f.token_address, &f.spender, &1_000);
+}
+
+#[test]
 fn test_approve_fresh_spender() {
     let f = setup_fixture();
     f.sac_client.mint(&f.user, &50_000);

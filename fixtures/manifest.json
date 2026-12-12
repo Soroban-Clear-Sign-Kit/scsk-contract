@@ -100,6 +100,11 @@
       "sha256": "1e9392c2367c46461c9f58b70bf5f485d4d0c080bbed95bfc7ccc047e8583281",
       "scenario_id": "20_values_guarded_mutation_result",
       "description": "Values & Errors: Fallible Result<i128, ValuesError> Entry Point"
+    },
+    "21_risky_hidden_nested_approval.json": {
+      "sha256": "73869074f87af183340a07b93d5433224c944fe808f4c1995c8d14338eb5a370",
+      "scenario_id": "21_risky_hidden_nested_approval",
+      "description": "Risky Pattern: Hidden Nested Approval Callback"
     }
   }
 }
