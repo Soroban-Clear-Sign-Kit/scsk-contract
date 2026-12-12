@@ -80,6 +80,26 @@
       "sha256": "0c50c3576afaea27d55b06bbddab76b416da48f7c0543008a649d9298e193eb5",
       "scenario_id": "16_values_i256",
       "description": "Values & Events: Signed 256-bit Integer (I256)"
+    },
+    "17_envelope_fee_bump.json": {
+      "sha256": "7960c4daee6aa3eb5c21ed82cf5d286e0abb59793d564f2e34cec8f02146c1e5",
+      "scenario_id": "17_envelope_fee_bump",
+      "description": "Envelope Shape: FeeBumpTransaction (Sponsored Fee)"
+    },
+    "18_envelope_expired_timebounds.json": {
+      "sha256": "5a076c886c6f3d6017cc4380f6aca90f747fbba7a6c3af12d3c9a127171c2c14",
+      "scenario_id": "18_envelope_expired_timebounds",
+      "description": "Envelope Shape: Expired TimeBounds Precondition"
+    },
+    "19_envelope_muxed_source_and_memo.json": {
+      "sha256": "9c79684536f6b353dcd684d8075ff63269a21d8207f1948a552fe40fc9eda1cf",
+      "scenario_id": "19_envelope_muxed_source_and_memo",
+      "description": "Envelope Shape: Muxed Source Account & Text Memo"
+    },
+    "20_values_guarded_mutation_result.json": {
+      "sha256": "1e9392c2367c46461c9f58b70bf5f485d4d0c080bbed95bfc7ccc047e8583281",
+      "scenario_id": "20_values_guarded_mutation_result",
+      "description": "Values & Errors: Fallible Result<i128, ValuesError> Entry Point"
     }
   }
 }

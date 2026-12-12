@@ -10,7 +10,7 @@ These fixtures serve as the canonical reference data for verifying Soroban Clear
 
 The fixtures in this directory are generated deterministically using the test generator in `contracts/fixture/src/generator.rs`. All transaction envelopes, authorization credentials, event streams, and cryptographic hashes are derived without relying on external network requests or random seeds.
 
-To regenerate and verify all 16 fixtures locally:
+To regenerate and verify all 20 fixtures locally:
 
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
@@ -175,4 +175,8 @@ Each scenario file contains an unsigned transaction envelope, authorization tree
 | `14_values_struct_four_topic_event.json` | `14_values_struct_four_topic_event` | `values` | Values & Events: Struct UDT and 4-Topic Event | `low` |
 | `15_values_nested_map.json` | `15_values_nested_map` | `values` | Values & Events: Nested Map with Signed `i128` | `low` |
 | `16_values_i256.json` | `16_values_i256` | `values` | Values & Events: Signed 256-bit Integer (`I256`) | `low` |
+| `17_envelope_fee_bump.json` | `17_envelope_fee_bump` | `fixture` | Envelope Shape: `FeeBumpTransaction` (Sponsored Fee) | `low` |
+| `18_envelope_expired_timebounds.json` | `18_envelope_expired_timebounds` | `fixture` | Envelope Shape: Expired `TimeBounds` Precondition | `review` |
+| `19_envelope_muxed_source_and_memo.json` | `19_envelope_muxed_source_and_memo` | `fixture` | Envelope Shape: `MuxedEd25519` Source & `Memo::Text` | `low` |
+| `20_values_guarded_mutation_result.json` | `20_values_guarded_mutation_result` | `values` | Values & Errors: Fallible `Result<i128, ValuesError>` Entry Point | `low` |
 

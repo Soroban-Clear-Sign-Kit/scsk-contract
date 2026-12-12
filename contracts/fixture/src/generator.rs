@@ -18,12 +18,14 @@ use soroban_sdk::testutils::{
 };
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::xdr::{
-    ContractEvent, ContractEventBody, ContractId, Hash, HostFunction, Int128Parts, Int256Parts,
-    InvokeContractArgs, InvokeHostFunctionOp, Limits, Memo, MuxedAccount, Operation, OperationBody,
-    Preconditions, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol, ScVal, ScVec, SequenceNumber,
-    SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
-    SorobanAuthorizedInvocation, SorobanCredentials, Transaction, TransactionEnvelope,
-    TransactionExt, TransactionV1Envelope, UInt128Parts, UInt256Parts, Uint256, VecM, WriteXdr,
+    ContractEvent, ContractEventBody, ContractId, FeeBumpTransaction, FeeBumpTransactionEnvelope,
+    FeeBumpTransactionExt, FeeBumpTransactionInnerTx, Hash, HostFunction, Int128Parts, Int256Parts,
+    InvokeContractArgs, InvokeHostFunctionOp, Limits, Memo, MuxedAccount, MuxedAccountMed25519,
+    Operation, OperationBody, Preconditions, ReadXdr, ScAddress, ScBytes, ScString, ScSymbol,
+    ScVal, ScVec, SequenceNumber, SorobanAddressCredentials, SorobanAuthorizationEntry,
+    SorobanAuthorizedFunction, SorobanAuthorizedInvocation, SorobanCredentials, TimeBounds,
+    TimePoint, Transaction, TransactionEnvelope, TransactionExt, TransactionV1Envelope,
+    UInt128Parts, UInt256Parts, Uint256, VecM, WriteXdr,
 };
 use soroban_sdk::{
     Address, Bytes, BytesN, Env, I256, IntoVal, Map, String as SorobanString, Symbol, TryFromVal,
@@ -1278,6 +1280,252 @@ pub fn generate_all_fixtures() -> (Vec<(String, ScenarioFixture)>, Manifest) {
         scenarios.push(("16_values_i256.json".to_string(), fix));
     }
 
+    // 17. TransactionEnvelope::TxFeeBump (Fee-Sponsored Soroban Invocation)
+    {
+        let ctx = setup_context();
+        let amount = 250_i128;
+        ctx.client
+            .forward(&ctx.from, &ctx.token_addr, &ctx.to, &amount);
+
+        let auths = ctx.env.auths();
+        let events = ctx.env.events().all();
+        let args = std::vec![
+            to_scval(&ctx.env, ctx.from.clone()),
+            to_scval(&ctx.env, ctx.token_addr.clone()),
+            to_scval(&ctx.env, ctx.to.clone()),
+            to_scval(&ctx.env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Fee-sponsored FeeBumpTransaction wrapping a Soroban token forward".to_string(),
+            call_stack: std::vec![
+                "FeeBumpTransaction(sponsor)".to_string(),
+                "Forwarder.forward(from, token, to, amount)".to_string(),
+                "Token.transfer(from, to, amount)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&ctx.from),
+                scope: "Inner transaction sender authorizes forward and nested transfer"
+                    .to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Transfer {} tokens from sender to recipient with fee paid by sponsor",
+                amount
+            )],
+            risk_level: "low".to_string(),
+            warnings: std::vec!["FEE_BUMP_SPONSORED".to_string()],
+        };
+
+        let mut fix = build_fixture(
+            &ctx.env,
+            "17_envelope_fee_bump",
+            "Envelope Shape: FeeBumpTransaction (Sponsored Fee)",
+            "TransactionEnvelope::TxFeeBump wrapping an inner InvokeHostFunction Soroban transfer",
+            &ctx.contract_id,
+            "forward",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+
+        let inner_env = TransactionEnvelope::from_xdr_base64(&fix.tx_envelope_xdr, Limits::none())
+            .expect("valid inner envelope");
+        let TransactionEnvelope::Tx(inner_v1) = inner_env else {
+            panic!("expected V1 inner envelope");
+        };
+        let fee_bump = TransactionEnvelope::TxFeeBump(FeeBumpTransactionEnvelope {
+            tx: FeeBumpTransaction {
+                fee_source: MuxedAccount::Ed25519(Uint256([9u8; 32])),
+                fee: 500,
+                inner_tx: FeeBumpTransactionInnerTx::Tx(inner_v1),
+                ext: FeeBumpTransactionExt::V0,
+            },
+            signatures: std::vec![].try_into().expect("empty signatures"),
+        });
+        fix.tx_envelope_xdr = fee_bump
+            .to_xdr_base64(Limits::none())
+            .expect("valid fee bump XDR");
+        scenarios.push(("17_envelope_fee_bump.json".to_string(), fix));
+    }
+
+    // 18. TransactionV1Envelope with Expired TimeBounds
+    {
+        let ctx = setup_context();
+        let amount = 100_i128;
+        ctx.client
+            .forward(&ctx.from, &ctx.token_addr, &ctx.to, &amount);
+
+        let auths = ctx.env.auths();
+        let events = ctx.env.events().all();
+        let args = std::vec![
+            to_scval(&ctx.env, ctx.from.clone()),
+            to_scval(&ctx.env, ctx.token_addr.clone()),
+            to_scval(&ctx.env, ctx.to.clone()),
+            to_scval(&ctx.env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Soroban token forward carrying expired TimeBounds (max_time = 1)".to_string(),
+            call_stack: std::vec![
+                "Forwarder.forward(from, token, to, amount)".to_string(),
+                "Token.transfer(from, to, amount)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&ctx.from),
+                scope: "Sender authorizes forward; envelope preconditions already expired"
+                    .to_string(),
+            }],
+            state_effects: std::vec![
+                "Transaction rejected by Stellar network due to expired TimeBounds".to_string(),
+            ],
+            risk_level: "review".to_string(),
+            warnings: std::vec!["EXPIRED_TIME_BOUNDS".to_string()],
+        };
+
+        let mut fix = build_fixture(
+            &ctx.env,
+            "18_envelope_expired_timebounds",
+            "Envelope Shape: Expired TimeBounds Precondition",
+            "TransactionV1Envelope with Preconditions::Time(min=0, max=1) to verify stale-tx warnings",
+            &ctx.contract_id,
+            "forward",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+
+        let env_xdr = TransactionEnvelope::from_xdr_base64(&fix.tx_envelope_xdr, Limits::none())
+            .expect("valid envelope");
+        let TransactionEnvelope::Tx(mut v1) = env_xdr else {
+            panic!("expected V1 envelope");
+        };
+        v1.tx.cond = Preconditions::Time(TimeBounds {
+            min_time: TimePoint(0),
+            max_time: TimePoint(1),
+        });
+        fix.tx_envelope_xdr = TransactionEnvelope::Tx(v1)
+            .to_xdr_base64(Limits::none())
+            .expect("valid expired timebounds XDR");
+        scenarios.push(("18_envelope_expired_timebounds.json".to_string(), fix));
+    }
+
+    // 19. TransactionV1Envelope with Muxed Source Account and Text Memo
+    {
+        let ctx = setup_context();
+        let amount = 75_i128;
+        ctx.client
+            .forward(&ctx.from, &ctx.token_addr, &ctx.to, &amount);
+
+        let auths = ctx.env.auths();
+        let events = ctx.env.events().all();
+        let args = std::vec![
+            to_scval(&ctx.env, ctx.from.clone()),
+            to_scval(&ctx.env, ctx.token_addr.clone()),
+            to_scval(&ctx.env, ctx.to.clone()),
+            to_scval(&ctx.env, amount),
+        ];
+
+        let summary = ExpectedSummary {
+            intent: "Soroban token forward from a MuxedEd25519 source account with text memo"
+                .to_string(),
+            call_stack: std::vec![
+                "Forwarder.forward(from, token, to, amount)".to_string(),
+                "Token.transfer(from, to, amount)".to_string(),
+            ],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&ctx.from),
+                scope: "Sender authorizes forward from muxed account id=123456789".to_string(),
+            }],
+            state_effects: std::vec![std::format!(
+                "Transfer {} tokens from sender to recipient with Memo::Text attached",
+                amount
+            )],
+            risk_level: "low".to_string(),
+            warnings: std::vec!["MUXED_SOURCE_ACCOUNT".to_string()],
+        };
+
+        let mut fix = build_fixture(
+            &ctx.env,
+            "19_envelope_muxed_source_and_memo",
+            "Envelope Shape: Muxed Source Account & Text Memo",
+            "TransactionV1Envelope with MuxedAccount::MuxedEd25519 source and Memo::Text payload",
+            &ctx.contract_id,
+            "forward",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+
+        let env_xdr = TransactionEnvelope::from_xdr_base64(&fix.tx_envelope_xdr, Limits::none())
+            .expect("valid envelope");
+        let TransactionEnvelope::Tx(mut v1) = env_xdr else {
+            panic!("expected V1 envelope");
+        };
+        v1.tx.source_account = MuxedAccount::MuxedEd25519(MuxedAccountMed25519 {
+            id: 123_456_789,
+            ed25519: Uint256([2u8; 32]),
+        });
+        v1.tx.memo = Memo::Text(
+            b"SCSK-clear-sign-memo"
+                .as_slice()
+                .try_into()
+                .expect("valid memo text"),
+        );
+        fix.tx_envelope_xdr = TransactionEnvelope::Tx(v1)
+            .to_xdr_base64(Limits::none())
+            .expect("valid muxed envelope XDR");
+        scenarios.push(("19_envelope_muxed_source_and_memo.json".to_string(), fix));
+    }
+
+    // 20. Values Contract: Authorized Fallible Entry Point (Result<i128, ValuesError>)
+    {
+        let env = create_env();
+        let values_id = env.register(ValuesContract, ());
+        let values_client = ValuesContractClient::new(&env, &values_id);
+        let caller = Address::generate(&env);
+        let amount = 250_i128;
+
+        let res = values_client.guarded_mutation(&caller, &amount);
+        assert_eq!(res, amount);
+
+        let auths = env.auths();
+        let events = env.events().all();
+        let args = std::vec![to_scval(&env, caller.clone()), to_scval(&env, amount)];
+
+        let summary = ExpectedSummary {
+            intent: "Invoke fallible ValuesContract.guarded_mutation returning Result<i128, ValuesError>"
+                .to_string(),
+            call_stack: std::vec!["ValuesContract.guarded_mutation(caller, amount)".to_string()],
+            authorizers: std::vec![AuthorizerSummary {
+                address: format_address(&caller),
+                scope: "Caller authorizes fallible guarded_mutation entry point".to_string(),
+            }],
+            state_effects: std::vec![
+                "Return Ok(250) and publish 3-topic ResultOkEvent (values, result_ok, caller)"
+                    .to_string(),
+            ],
+            risk_level: "low".to_string(),
+            warnings: std::vec![],
+        };
+
+        let fix = build_fixture(
+            &env,
+            "20_values_guarded_mutation_result",
+            "Values & Errors: Fallible Result<i128, ValuesError> Entry Point",
+            "Exercises authorized contract function returning Result<T, #[contracterror]> and emitting ResultOkEvent",
+            &values_id,
+            "guarded_mutation",
+            args,
+            &auths,
+            events.events(),
+            summary,
+        );
+        scenarios.push(("20_values_guarded_mutation_result.json".to_string(), fix));
+    }
+
     // Build Manifest with SHA-256 for each file
     let mut manifest_files = BTreeMap::new();
     for (filename, fix) in &scenarios {
@@ -1352,8 +1600,8 @@ fn generate_and_verify_reproducible_fixtures() {
 #[test]
 fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
     let (scenarios, manifest) = generate_all_fixtures();
-    assert_eq!(scenarios.len(), 16);
-    assert_eq!(manifest.files.len(), 16);
+    assert_eq!(scenarios.len(), 20);
+    assert_eq!(manifest.files.len(), 20);
 
     for (filename, fix) in &scenarios {
         // 1. Decode TransactionEnvelope XDR and re-encode bit-for-bit
@@ -1367,11 +1615,15 @@ fn verify_all_fixture_xdrs_roundtrip_and_match_json() {
             "TransactionEnvelope roundtrip mismatch in {filename}"
         );
 
-        let TransactionEnvelope::Tx(v1) = env_xdr else {
-            panic!("expected TransactionV1Envelope in {filename}");
+        let inner_v1 = match env_xdr {
+            TransactionEnvelope::Tx(v1) => v1,
+            TransactionEnvelope::TxFeeBump(fb) => match fb.tx.inner_tx {
+                FeeBumpTransactionInnerTx::Tx(v1) => v1,
+            },
+            other => panic!("unexpected envelope type in {filename}: {other:?}"),
         };
-        assert_eq!(v1.tx.operations.len(), 1);
-        let OperationBody::InvokeHostFunction(invoke_op) = &v1.tx.operations[0].body else {
+        assert_eq!(inner_v1.tx.operations.len(), 1);
+        let OperationBody::InvokeHostFunction(invoke_op) = &inner_v1.tx.operations[0].body else {
             panic!("expected InvokeHostFunction in {filename}");
         };
         assert_eq!(

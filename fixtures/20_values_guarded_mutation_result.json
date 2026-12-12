@@ -1,0 +1,51 @@
+{
+  "scenario_id": "20_values_guarded_mutation_result",
+  "name": "Values & Errors: Fallible Result<i128, ValuesError> Entry Point",
+  "description": "Exercises authorized contract function returning Result<T, #[contracterror]> and emitting ResultOkEvent",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAABBndWFyZGVkX211dGF0aW9uAAAAAgAAABIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAKAAAAAAAAAAAAAAAAAAAA+gAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAPoAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAQZ3VhcmRlZF9tdXRhdGlvbgAAAAIAAAASAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAACgAAAAAAAAAAAAAAAAAAAPoAAAAAAAAAAAAAAAA=",
+  "auth_entries": [
+    {
+      "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
+      "credentials_type": "address",
+      "root_invocation": {
+        "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        "function": "guarded_mutation",
+        "args": [
+          "contract:0000000000000000000000000000000000000000000000000000000000000002",
+          "250"
+        ],
+        "sub_invocations": []
+      },
+      "entry_xdr": "AAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAD6AAAAAEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAEGd1YXJkZWRfbXV0YXRpb24AAAACAAAAEgAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAoAAAAAAAAAAAAAAAAAAAD6AAAAAA=="
+    }
+  ],
+  "expected_events": [
+    {
+      "contract": "0000000000000000000000000000000000000000000000000000000000000001",
+      "topics": [
+        "values",
+        "result_ok",
+        "contract:0000000000000000000000000000000000000000000000000000000000000002"
+      ],
+      "data": "250",
+      "event_xdr": "AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAwAAAA8AAAAGdmFsdWVzAAAAAAAPAAAACXJlc3VsdF9vawAAAAAAABIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAKAAAAAAAAAAAAAAAAAAAA+g=="
+    }
+  ],
+  "expected_summary": {
+    "intent": "Invoke fallible ValuesContract.guarded_mutation returning Result<i128, ValuesError>",
+    "call_stack": [
+      "ValuesContract.guarded_mutation(caller, amount)"
+    ],
+    "authorizers": [
+      {
+        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4",
+        "scope": "Caller authorizes fallible guarded_mutation entry point"
+      }
+    ],
+    "state_effects": [
+      "Return Ok(250) and publish 3-topic ResultOkEvent (values, result_ok, caller)"
+    ],
+    "risk_level": "low",
+    "warnings": []
+  }
+}
