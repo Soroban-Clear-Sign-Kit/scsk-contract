@@ -1,0 +1,23 @@
+{
+  "scenario_id": "28_host_function_create_contract_v2",
+  "name": "Host Function: CreateContractV2 (Deterministic Deploy)",
+  "description": "Deploys a new contract from Wasm with constructor arguments and a deterministic salt",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAGQAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAwAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwAAAAAwDKCqZs9O9kTWV0Xpzwv30k3CIy5WEwfld00KjpJnagAAAAMAAAASAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAACgAAAAAAAAAAAAAAAAAPQkAAAAAPAAAABFNDU0sAAAAAAAAAAAAAAAA=",
+  "auth_entries": [],
+  "expected_events": [],
+  "expected_summary": {
+    "intent": "Deploy a new contract from Wasm 300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a using deterministic salt 0707070707070707070707070707070707070707070707070707070707070707 and 3 constructor arguments",
+    "call_stack": [
+      "HostFunction::CreateContractV2(wasm_hash=300ca0aa66cf4ef644d65745e9cf0bf7d24dc2232e561307e5774d0a8e92676a, salt=0707070707070707070707070707070707070707070707070707070707070707, constructor_args=[admin, 1000000, SCSK])"
+    ],
+    "authorizers": [],
+    "state_effects": [
+      "Instantiate new contract at the address derived from deployer and salt",
+      "Execute contract constructor with admin, initial supply, and token symbol"
+    ],
+    "risk_level": "blocked",
+    "warnings": [
+      "CREATE_CONTRACT_DEPLOYMENT"
+    ]
+  }
+}
