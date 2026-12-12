@@ -1,6 +1,6 @@
 use soroban_sdk::{
     Address, Bytes, BytesN, Duration, Env, I256, Map, String, Symbol, Timepoint, U256, Vec,
-    contract, contracterror, contractevent, contractimpl, contracttype,
+    contract, contracterror, contractevent, contractimpl, contracttype, crypto::Hash,
 };
 
 #[contracterror]
@@ -317,6 +317,25 @@ impl ValuesContract {
         }
         .publish(&env);
         val
+    }
+
+    /// Read-only secp256r1 (P-256 / passkey) signature verifier.
+    ///
+    /// `public_key` is the 65-byte SEC-1 uncompressed key (`0x04 || x || y`),
+    /// `msg_hash` is the 32-byte message digest, and `signature` is the 64-byte
+    /// `r || s` pair. Returns `true` on success; the host traps the invocation
+    /// when the key, digest, or signature is invalid.
+    pub fn verify_secp256r1(
+        env: Env,
+        public_key: BytesN<65>,
+        msg_hash: BytesN<32>,
+        signature: BytesN<64>,
+    ) -> bool {
+        // SAFETY: `Hash<32>` is `#[repr(transparent)]` over `BytesN<32>`.
+        let msg_hash: Hash<32> = unsafe { core::mem::transmute(msg_hash) };
+        env.crypto()
+            .secp256r1_verify(&public_key, &msg_hash, &signature);
+        true
     }
 
     /// Read-only fallible entry point returning `Result<i128, ValuesError>` to exercise
