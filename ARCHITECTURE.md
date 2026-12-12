@@ -163,11 +163,11 @@ Execute all unit tests, property tests, XDR round-trip tests, and scenario tests
 ```bash
 cargo test
 ```
-This runs 101 tests:
-- 18 fixture tests (including Ed25519 `CustomAccount`, XDR round-trip `proptest`, and 16-fixture determinism verification)
+This runs 105 tests:
+- 18 fixture tests (including Ed25519 `CustomAccount`, XDR round-trip `proptest`, and 20-fixture determinism verification)
 - 14 risky contract pattern, bounds, and authorization failure tests
-- 51 SEP-41 token compliance, authorization enforcement, and 6 `proptest` invariant tests
-- 18 values contract type and event roundtrip tests
+- 52 SEP-41 token compliance, authorization enforcement, SAC v2 parity, and 6 `proptest` invariant tests
+- 21 values contract type, event roundtrip, and `ValuesError`/`Result` tests
 
 ### Step 6: Regenerate & Verify Test Fixtures
 Run the deterministic fixture generator, confirm zero git diffs, and validate via the standalone CLI:
@@ -176,7 +176,7 @@ cargo test --package fixture generate_and_verify_reproducible_fixtures
 git diff --exit-code fixtures/
 python scripts/verify-fixtures.py --check --decode-xdr
 ```
-Zero diff and all 16 `PASS` lines indicate that generated JSON fixtures, base64 XDRs, and `manifest.json` match the repository bit-for-bit.
+Zero diff and all 20 `PASS` lines indicate that generated JSON fixtures, base64 XDRs, and `manifest.json` match the repository bit-for-bit.
 
 ### Step 7: Linting, Secret Scanning, and Live Testnet Verification
 ```bash

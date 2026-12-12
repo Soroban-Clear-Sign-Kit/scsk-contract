@@ -9,7 +9,7 @@ This walkthrough lets any Stellar developer, wallet engineer, or reviewer verify
 
 ---
 
-## Step 1: Verify All 16 Fixture Checksums, Schemas, and Stellar XDR Envelopes (~5 seconds)
+## Step 1: Verify All 20 Fixture Checksums, Schemas, and Stellar XDR Envelopes (~5 seconds)
 
 ```bash
 python scripts/verify-fixtures.py --check --decode-xdr
@@ -17,7 +17,7 @@ python scripts/verify-fixtures.py --check --decode-xdr
 
 ### Expected Output
 ```text
-Verifying 16 fixtures (schema_version=1.0.0)...
+Verifying 20 fixtures (schema_version=1.0.0)...
   PASS  01_standard_require_auth.json          sha256=0e115f0dd431.. tx= 696B auths=1 events=1 risk=low
   PASS  02_custom_args_auth.json               sha256=cd396109bc4b.. tx= 692B auths=1 events=1 risk=low
   PASS  03_three_level_chain.json              sha256=f9c366f5623c.. tx= 988B auths=1 events=1 risk=medium
@@ -34,8 +34,12 @@ Verifying 16 fixtures (schema_version=1.0.0)...
   PASS  14_values_struct_four_topic_event.json sha256=9ec5595c687a.. tx= 268B auths=0 events=1 risk=low
   PASS  15_values_nested_map.json              sha256=ea50aab964c2.. tx= 276B auths=0 events=1 risk=low
   PASS  16_values_i256.json                    sha256=0c50c3576afa.. tx= 196B auths=0 events=1 risk=low
+  PASS  17_envelope_fee_bump.json              sha256=7960c4daee6a.. tx= 752B auths=1 events=1 risk=low
+  PASS  18_envelope_expired_timebounds.json    sha256=5a076c886c6f.. tx= 712B auths=1 events=1 risk=review
+  PASS  19_envelope_muxed_source_and_memo.json sha256=9c79684536f6.. tx= 728B auths=1 events=1 risk=low
+  PASS  20_values_guarded_mutation_result.json sha256=1e9392c2367c.. tx= 392B auths=1 events=1 risk=low
 
-All 16 fixtures passed SHA-256 and schema verification + Stellar XDR decode.
+All 20 fixtures passed SHA-256 and schema verification + Stellar XDR decode.
 ```
 
 *(Omit `--decode-xdr` if Stellar CLI is not installed — SHA-256 and JSON schema validation still run with pure Python.)*
@@ -102,23 +106,26 @@ python scripts/verify-testnet.py
 ==> Checking Soroban RPC health (https://soroban-testnet.stellar.org)...
     RPC status=healthy latest_ledger=<sequence> protocol_version=<version>
 
-==> Verifying contract `token` (CBS3VZCJOUIL3XS7B5P2DAHKN27XUCFXJTCVPXOF3U5OXBQLJNJDBQDB)...
-    PASS  On-chain instance live, Wasm hash matches 2a1a59c78029e11f..
+==> Verifying contract `token` (CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B)...
+    PASS  On-chain instance live, Wasm hash matches 7acc735e830812df..
     PASS  simulate `name` -> matched SCSK Token
     PASS  simulate `symbol` -> matched SCSK
     PASS  simulate `decimals` -> matched 7
+    PASS  simulate `admin` -> matched GBAQ2RNB7M7N4LZRT2XULD4Z3GSGOA2HQHPUTFV2YKVEERHCHEVEMCOW
+    PASS  simulate `authorized --id GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX` -> matched true
 
-==> Verifying contract `values` (CDCKMUH7PKJBTPWSYYO6PJTEGYIMF67KJY6XQN56NOSVUDWNK4TVRJH4)...
-    PASS  On-chain instance live, Wasm hash matches 07ac3a93126419b5..
+==> Verifying contract `values` (CDOWD6WDEGOWTNGIC632ZOKRQ6WW4Z3U7H5E52CMH6T7HDEEPMS4MFVM)...
+    PASS  On-chain instance live, Wasm hash matches 3f8560cd0972f1d3..
     PASS  simulate `echo_string --tag verify --val hello` -> matched "hello"
     PASS  simulate `echo_i128 --tag verify --val -42` -> matched "-42"
+    PASS  simulate `check_value --val 500` -> matched "500"
 
 ==> Verifying contract `risky` (CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5)...
     PASS  On-chain instance live, Wasm hash matches 7f8443c5e6053695..
     PASS  simulate `get_admin` -> matched GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX
 
-==> Verifying contract `fixture` (CCE4BZWIBMRGK5HPZMKN3BFOV4AKRG4PRYRTFMCDYQYWUXFSLOREBLIB)...
-    PASS  On-chain instance live, Wasm hash matches 300ca0aa66cf4ef6..
+==> Verifying contract `fixture` (CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4)...
+    PASS  On-chain instance live, Wasm hash matches 641f9aafc017bab9..
 
 All live Stellar Testnet deployment checks passed.
 ```

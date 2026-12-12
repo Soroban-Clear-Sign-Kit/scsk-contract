@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+- `feat(values)`: Added structured `#[contracterror]` enum (`ValuesError`) and fallible `Result<i128, ValuesError>` entry points (`check_value`, `guarded_mutation`) with `ResultOkEvent` and 3 unit tests (Closes #16).
+- `test(token)`: Added side-by-side SEP-41 vs. native Stellar Asset Contract (SAC v2) state and error parity test suite (`mod parity`) with `AccountFlags::RevocableFlag` and `AccountFlags::ClawbackEnabledFlag` (Closes #19).
+- `feat(fixtures)`: Expanded deterministic fixture suite from 16 to 20 scenarios, adding `TransactionEnvelope::TxFeeBump` (fee-sponsored), expired `TimeBounds`, `MuxedEd25519` source + `Memo::Text`, and `ValuesContract.guarded_mutation` (`Result<i128, ValuesError>`), and updated `verify_all_fixture_xdrs_roundtrip_and_match_json` to validate both `Tx` and `TxFeeBump` envelopes losslessly (Closes #18).
+- `feat(deploy)`: Deployed `v0.3.0` `token`, `values`, and `fixture` contracts to Stellar Testnet and updated `deployments/testnet.json` and `docs/DEPLOYMENTS.md` so all 4 live testnet deployments match local `v0.3.0` WASM hashes bit-for-bit (`python scripts/verify-testnet.py --compare-local`).
+- `docs(integration)`: Added `docs/INTEGRATION.md` with TypeScript (`@stellar/stellar-sdk`) and Rust (`stellar-xdr`) consumer examples for versioned release bundles and live testnet verification.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
