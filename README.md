@@ -11,7 +11,7 @@ These contracts and test vectors serve as the foundational reference suite used 
 
 ## 5-Minute End-to-End Demo
 
-Want to verify all 20 XDR fixtures, inspect a high-risk `i128::MAX` approval tree, and simulate live calls against the deployed Stellar Testnet contracts in under 5 minutes (no funded wallet or secret key required)?
+Want to verify all 26 XDR fixtures, inspect a high-risk `i128::MAX` approval tree, and simulate live calls against the deployed Stellar Testnet contracts in under 5 minutes (no funded wallet or secret key required)?
 
 👉 Follow [**examples/quickstart-demo/README.md**](examples/quickstart-demo/README.md)
 
@@ -111,7 +111,7 @@ python scripts/check-size-budget.py
 cargo test
 ```
 
-Executes 105 tests across all four crates (including 7 `proptest` suites × 256 randomized cases each, SEP-41 vs. SAC v2 parity tests, and full `ReadXdr`/`WriteXdr` round-trip verification of all 20 fixtures).
+Executes 114 tests across all four crates (including 7 `proptest` suites × 256 randomized cases each, SEP-41 vs. SAC v2 parity tests, storage TTL boundary tests, M-of-N Ed25519 multisig tests, and full `ReadXdr`/`WriteXdr` round-trip verification of all 26 fixtures).
 
 ### Regenerate & Verify Fixtures
 
@@ -123,13 +123,13 @@ python scripts/verify-fixtures.py --check --decode-xdr
 
 ### Consuming Prebuilt Artifacts (GitHub Releases)
 
-Non-Rust consumers (TypeScript decoders, wallets, CI suites) can download versioned, checksummed tarballs containing all four optimized `.wasm` files, all 20 `fixtures/*.json` + `manifest.json`, and `deployments/testnet.json` directly from [GitHub Releases](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases) (see [docs/INTEGRATION.md](docs/INTEGRATION.md) for TypeScript and Rust consumer examples):
+Non-Rust consumers (TypeScript decoders, wallets, CI suites) can download versioned, checksummed tarballs containing all four optimized `.wasm` files, all 26 `fixtures/*.json` + `manifest.json`, and `deployments/testnet.json` directly from [GitHub Releases](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases) (see [docs/INTEGRATION.md](docs/INTEGRATION.md) for TypeScript and Rust consumer examples):
 
 ```bash
-curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.3.0/scsk-contract-v0.3.0.tar.gz
-curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.3.0/scsk-contract-v0.3.0.tar.gz.sha256
-sha256sum -c scsk-contract-v0.3.0.tar.gz.sha256
-tar -xzf scsk-contract-v0.3.0.tar.gz
+curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.4.0/scsk-contract-v0.4.0.tar.gz
+curl -sSfLO https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/releases/download/v0.4.0/scsk-contract-v0.4.0.tar.gz.sha256
+sha256sum -c scsk-contract-v0.4.0.tar.gz.sha256
+tar -xzf scsk-contract-v0.4.0.tar.gz
 ```
 
 ---
@@ -156,7 +156,7 @@ export ADMIN_ADDRESS="G..."
 
 - **Test & benchmark scope only:** None of these contracts are audited for or intended for Stellar Mainnet production use.
 - **Offline fixture addresses vs. live accounts:** Offline fixtures generated from `soroban_sdk::Env::default()` use deterministic test contract addresses (`C...`) and unsigned envelopes so output is 100% reproducible without network state. Live `G...` Ed25519 account testing is performed against Stellar Testnet (`scripts/verify-testnet.py`) and in unit tests (`CustomAccount` Ed25519 verification).
-- **Remaining roadmap:** Multi-party atomic swaps (`#15`), fee-on-transfer risk heuristics (`#17`), M-of-N multisig `CustomAccount` (`#20`), multi-operation classic + `Preconditions::V2` envelopes (`#21`), TTL archival boundary tests (`#22`), and delegated allowance-sweep risk fixtures (`#23`) are scoped as open [GitHub Issues](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/issues).
+- **Remaining roadmap:** Deployment host-function fixtures (`UploadContractWasm` / `CreateContractV2`, `#24`), `secp256r1` passkey verification (`#25`), JSON Schema Draft 2020-12 definitions (`#26`), hidden nested-approval callback fixtures (`#27`), and direct JSON-RPC `simulateTransaction` verification (`#28`) are scoped as open [GitHub Issues](https://github.com/Soroban-Clear-Sign-Kit/scsk-contract/issues).
 - **External ecosystem adoption:** Current downstream consumers are within the Soroban Clear-Sign Kit organization ([`@clearsign/core`](https://github.com/Soroban-Clear-Sign-Kit/scsk-backend), [`@clearsign/react`](https://github.com/Soroban-Clear-Sign-Kit/scsk-frontend)); see [docs/INTEGRATION.md](docs/INTEGRATION.md) for adopting `scsk-contract` in external Stellar wallets and decoders.
 
 ---

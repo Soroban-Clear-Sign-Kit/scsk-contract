@@ -9,7 +9,7 @@ This walkthrough lets any Stellar developer, wallet engineer, or reviewer verify
 
 ---
 
-## Step 1: Verify All 20 Fixture Checksums, Schemas, and Stellar XDR Envelopes (~5 seconds)
+## Step 1: Verify All 26 Fixture Checksums, Schemas, and Stellar XDR Envelopes (~5 seconds)
 
 ```bash
 python scripts/verify-fixtures.py --check --decode-xdr
@@ -17,7 +17,7 @@ python scripts/verify-fixtures.py --check --decode-xdr
 
 ### Expected Output
 ```text
-Verifying 20 fixtures (schema_version=1.0.0)...
+Verifying 26 fixtures (schema_version=1.0.0)...
   PASS  01_standard_require_auth.json          sha256=0e115f0dd431.. tx= 696B auths=1 events=1 risk=low
   PASS  02_custom_args_auth.json               sha256=cd396109bc4b.. tx= 692B auths=1 events=1 risk=low
   PASS  03_three_level_chain.json              sha256=f9c366f5623c.. tx= 988B auths=1 events=1 risk=medium
@@ -38,8 +38,14 @@ Verifying 20 fixtures (schema_version=1.0.0)...
   PASS  18_envelope_expired_timebounds.json    sha256=5a076c886c6f.. tx= 712B auths=1 events=1 risk=review
   PASS  19_envelope_muxed_source_and_memo.json sha256=9c79684536f6.. tx= 728B auths=1 events=1 risk=low
   PASS  20_values_guarded_mutation_result.json sha256=1e9392c2367c.. tx= 392B auths=1 events=1 risk=low
+  PASS  21_multi_party_atomic_swap.json        sha256=6df374be5ced.. tx=1280B auths=2 events=2 risk=low
+  PASS  22_multisig_custom_account_auth.json   sha256=f92a2de91145.. tx= 696B auths=1 events=1 risk=low
+  PASS  23_risky_fee_on_transfer.json          sha256=aac64b7d95d8.. tx= 488B auths=1 events=1 risk=review
+  PASS  24_risky_allowance_sweep.json          sha256=32c5fd211a6f.. tx= 840B auths=1 events=2 risk=review
+  PASS  25_envelope_multi_op_classic.json      sha256=2496a97aba3a.. tx= 228B auths=0 events=0 risk=low
+  PASS  26_envelope_preconditions_v2.json      sha256=722ceba7dab1.. tx= 756B auths=1 events=1 risk=low
 
-All 20 fixtures passed SHA-256 and schema verification + Stellar XDR decode.
+All 26 fixtures passed SHA-256 and schema verification + Stellar XDR decode.
 ```
 
 *(Omit `--decode-xdr` if Stellar CLI is not installed — SHA-256 and JSON schema validation still run with pure Python.)*
@@ -120,12 +126,12 @@ python scripts/verify-testnet.py
     PASS  simulate `echo_i128 --tag verify --val -42` -> matched "-42"
     PASS  simulate `check_value --val 500` -> matched "500"
 
-==> Verifying contract `risky` (CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5)...
-    PASS  On-chain instance live, Wasm hash matches 7f8443c5e6053695..
-    PASS  simulate `get_admin` -> matched GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX
+==> Verifying contract `risky` (CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB)...
+    PASS  On-chain instance live, Wasm hash matches 479a17e89eb1974f..
+    PASS  simulate `get_admin` -> matched GABJWEXQTCTKSNLBD6JPY2O2BAXR2RZUM4W6K2KEFKAF2YPNOXFG7XZ4
 
-==> Verifying contract `fixture` (CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4)...
-    PASS  On-chain instance live, Wasm hash matches 641f9aafc017bab9..
+==> Verifying contract `fixture` (CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L)...
+    PASS  On-chain instance live, Wasm hash matches a89aad2a6b876dc6..
 
 All live Stellar Testnet deployment checks passed.
 ```

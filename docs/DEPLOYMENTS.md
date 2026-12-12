@@ -4,12 +4,12 @@ This document lists the verifiable smart contract deployments for the Clear-Sign
 
 ## Deployed Contracts
 
-| Contract | Network | Deploy Date | Live Testnet Revision | Contract ID | Live On-Chain Wasm Hash | Local `v0.3.0` Bytecode Status |
+| Contract | Network | Deploy Date | Live Testnet Revision | Contract ID | Live On-Chain Wasm Hash | Local `v0.4.0` Bytecode Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `token` | `testnet` | 2026-12-12 | `v0.3.0` | `CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B` | `7acc735e830812df4b1fdcdf11e110c2f3f411d60bd20d19b338b85af7db8287` | Matches `v0.3.0` bit-for-bit |
-| `values` | `testnet` | 2026-12-12 | `v0.3.0` | `CDOWD6WDEGOWTNGIC632ZOKRQ6WW4Z3U7H5E52CMH6T7HDEEPMS4MFVM` | `3f8560cd0972f1d3cf9d91943c04193d6164992033e1c467001f0a50ec7147a7` | Matches `v0.3.0` bit-for-bit |
-| `risky` | `testnet` | 2026-11-05 | `v0.3.0` | `CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5` | `7f8443c5e6053695b957d8b7bcbbd4abef9d67139986ef330dddcfb59a13e506` | Matches `v0.3.0` bit-for-bit |
-| `fixture` | `testnet` | 2026-12-12 | `v0.3.0` | `CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4` | `641f9aafc017bab9a2de92b9dd6225e8c170a042c26b0c00bdfa4936bafcb2d6` | Matches `v0.3.0` bit-for-bit |
+| `token` | `testnet` | 2026-12-12 | `v0.4.0` | `CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B` | `7acc735e830812df4b1fdcdf11e110c2f3f411d60bd20d19b338b85af7db8287` | Matches `v0.4.0` bit-for-bit |
+| `values` | `testnet` | 2026-12-12 | `v0.4.0` | `CDOWD6WDEGOWTNGIC632ZOKRQ6WW4Z3U7H5E52CMH6T7HDEEPMS4MFVM` | `3f8560cd0972f1d3cf9d91943c04193d6164992033e1c467001f0a50ec7147a7` | Matches `v0.4.0` bit-for-bit |
+| `risky` | `testnet` | 2026-12-12 | `v0.4.0` | `CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB` | `479a17e89eb1974f6256c4bc94df80f094fe777d166ff977d3be01ee108a1e18` | Matches `v0.4.0` bit-for-bit |
+| `fixture` | `testnet` | 2026-12-12 | `v0.4.0` | `CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L` | `a89aad2a6b876dc611010ed95c5cad0e6f7b4256e15f4e4e5767e95e8cf06aeb` | Matches `v0.4.0` bit-for-bit |
 
 Machine-readable deployment metadata is stored in [`deployments/testnet.json`](../deployments/testnet.json).
 
@@ -96,19 +96,19 @@ Stellar Explorer:
 
 ---
 
-### 3. Risky Contract (`CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5`)
+### 3. Risky Contract (`CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB`)
 
 Verify the contract instance ledger entry:
 ```bash
 stellar contract read \
-  --id CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5 \
+  --id CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB \
   --network testnet
 ```
 
 Execute a read-only query for the configured admin:
 ```bash
 stellar contract invoke \
-  --id CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5 \
+  --id CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB \
   --network testnet \
   --source-account GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX \
   --send=no \
@@ -116,23 +116,23 @@ stellar contract invoke \
 ```
 
 Stellar Explorer:
-- [View on StellarExpert](https://stellar.expert/explorer/testnet/contract/CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5)
-- [View on Stellar Lab](https://lab.stellar.org/r/testnet/contract/CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5)
+- [View on StellarExpert](https://stellar.expert/explorer/testnet/contract/CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB)
+- [View on Stellar Lab](https://lab.stellar.org/r/testnet/contract/CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB)
 
 ---
 
-### 4. Fixture Contract (`CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4`)
+### 4. Fixture Contract (`CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L`)
 
 Verify the contract instance ledger entry:
 ```bash
 stellar contract read \
-  --id CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4 \
+  --id CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L \
   --network testnet
 ```
 
 Stellar Explorer:
-- [View on StellarExpert](https://stellar.expert/explorer/testnet/contract/CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4)
-- [View on Stellar Lab](https://lab.stellar.org/r/testnet/contract/CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4)
+- [View on StellarExpert](https://stellar.expert/explorer/testnet/contract/CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L)
+- [View on Stellar Lab](https://lab.stellar.org/r/testnet/contract/CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L)
 
 ---
 

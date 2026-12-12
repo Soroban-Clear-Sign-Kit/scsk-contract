@@ -4,7 +4,7 @@
   "rpc_url": "https://soroban-testnet.stellar.org",
   "source_account": "GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX",
   "deployed_date": "2026-12-12",
-  "deployed_revision": "v0.3.0",
+  "deployed_revision": "v0.4.0",
   "contracts": {
     "token": {
       "contract_id": "CBH6JF43TKYVKWSGJFYO3PSKQV6FBQO54ZOPBXTVK2COGIXJGRPY3S6B",
@@ -48,19 +48,19 @@
       ]
     },
     "risky": {
-      "contract_id": "CCEDMGONOW7NGP3BJ3CQXRPTWEFYWDCTVSHOCDOHQKUTZZLPNMEOBGH5",
-      "wasm_hash": "7f8443c5e6053695b957d8b7bcbbd4abef9d67139986ef330dddcfb59a13e506",
+      "contract_id": "CAUNDZJFVJL5UQFV2RYDWVZEJYQ3EZ2ILFBRSPLWK5UEGSBS7BV3SIKB",
+      "wasm_hash": "479a17e89eb1974f6256c4bc94df80f094fe777d166ff977d3be01ee108a1e18",
       "wasm_path": "target/wasm32v1-none/release/risky.wasm",
       "read_checks": [
         {
           "args": ["get_admin"],
-          "expected_substring": "GC7MADZCPATFS2YPRDAXHNSO7ZEMKU6N4AIYILZEJ34UYTAPA3P2NKWX"
+          "expected_substring": "GABJWEXQTCTKSNLBD6JPY2O2BAXR2RZUM4W6K2KEFKAF2YPNOXFG7XZ4"
         }
       ]
     },
     "fixture": {
-      "contract_id": "CAC23W3CINRB7PZ37K4DZBGRBI755UQHBI2APOQP6EFXBAFSZU4T4TJ4",
-      "wasm_hash": "641f9aafc017bab9a2de92b9dd6225e8c170a042c26b0c00bdfa4936bafcb2d6",
+      "contract_id": "CBHROQRCFYUKIAQTQOOE5BIOZOVFIXHG2N5JQ6YZ5O6AV3X4DXGZNI5L",
+      "wasm_hash": "a89aad2a6b876dc611010ed95c5cad0e6f7b4256e15f4e4e5767e95e8cf06aeb",
       "wasm_path": "target/wasm32v1-none/release/fixture.wasm",
       "read_checks": []
     }
