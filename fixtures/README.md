@@ -10,7 +10,7 @@ These fixtures serve as the canonical reference data for verifying Soroban Clear
 
 The fixtures in this directory are generated deterministically using the test generator in `contracts/fixture/src/generator.rs`. All transaction envelopes, authorization credentials, event streams, and cryptographic hashes are derived without relying on external network requests or random seeds.
 
-To regenerate and verify all 20 fixtures locally:
+To regenerate and verify all 26 fixtures locally:
 
 ```bash
 cargo test --package fixture generate_and_verify_reproducible_fixtures
@@ -179,4 +179,10 @@ Each scenario file contains an unsigned transaction envelope, authorization tree
 | `18_envelope_expired_timebounds.json` | `18_envelope_expired_timebounds` | `fixture` | Envelope Shape: Expired `TimeBounds` Precondition | `review` |
 | `19_envelope_muxed_source_and_memo.json` | `19_envelope_muxed_source_and_memo` | `fixture` | Envelope Shape: `MuxedEd25519` Source & `Memo::Text` | `low` |
 | `20_values_guarded_mutation_result.json` | `20_values_guarded_mutation_result` | `values` | Values & Errors: Fallible `Result<i128, ValuesError>` Entry Point | `low` |
+| `21_multi_party_atomic_swap.json` | `21_multi_party_atomic_swap` | `fixture` | Multi-Party Atomic Token Swap (Dual Root Auth) | `low` |
+| `22_multisig_custom_account_auth.json` | `22_multisig_custom_account_auth` | `fixture` | Multisig Smart Account Authorization (2-of-3 Ed25519) | `low` |
+| `23_risky_fee_on_transfer.json` | `23_risky_fee_on_transfer` | `risky` | Risky Pattern: Fee-on-Transfer Discrepancy (500 bps) | `review` |
+| `24_risky_allowance_sweep.json` | `24_risky_allowance_sweep` | `risky` | Risky Pattern: Delegated Allowance Sweep | `review` |
+| `25_envelope_multi_op_classic.json` | `25_envelope_multi_op_classic` | `classic` | Envelope Shape: Multi-Operation Classic (`ChangeTrust` + `Payment`) | `low` |
+| `26_envelope_preconditions_v2.json` | `26_envelope_preconditions_v2` | `fixture` | Envelope Shape: `Preconditions::V2` (`LedgerBounds` + `min_seq_num`) | `low` |
 

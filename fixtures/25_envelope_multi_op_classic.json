@@ -1,0 +1,24 @@
+{
+  "scenario_id": "25_envelope_multi_op_classic",
+  "name": "Envelope Shape: Multi-Operation Classic (ChangeTrust + Payment)",
+  "description": "Two-operation classic Stellar transaction exercising multi-op clear-sign summaries",
+  "tx_envelope_xdr": "AAAAAgAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAMgAAAAAAAAAKgAAAAAAAAAAAAAAAgAAAAAAAAAGAAAAAVVTREMAAAAABQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUAAAAAO5rKAAAAAAAAAAABAAAAAAYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGAAAAAVVTREMAAAAABQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUAAAAADuaygAAAAAAAAAAA",
+  "auth_entries": [],
+  "expected_events": [],
+  "expected_summary": {
+    "intent": "Establish USDC trustline (limit 100.0) and send 25.0 USDC payment in one transaction",
+    "call_stack": [
+      "Operation[0]: ChangeTrust(USDC, limit=1000000000)",
+      "Operation[1]: Payment(USDC, amount=250000000)"
+    ],
+    "authorizers": [],
+    "state_effects": [
+      "Open or update USDC trustline on source account",
+      "Transfer 250000000 stroops (25.0 USDC) to destination"
+    ],
+    "risk_level": "low",
+    "warnings": [
+      "MULTI_OPERATION_ENVELOPE"
+    ]
+  }
+}
