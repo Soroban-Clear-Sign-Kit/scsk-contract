@@ -130,6 +130,11 @@
       "sha256": "722ceba7dab1fd16673f1a22b46542314f415d1e956b03fa44455d5e61caaf8a",
       "scenario_id": "26_envelope_preconditions_v2",
       "description": "Envelope Shape: Preconditions::V2 (LedgerBounds & MinSeqNum)"
+    },
+    "27_risky_hidden_nested_approval.json": {
+      "sha256": "a0394688388afc59589109bbddb7d12a652e9464d5d28d0aa4c22967007b2960",
+      "scenario_id": "27_risky_hidden_nested_approval",
+      "description": "Risky Pattern: Hidden Nested Approval Callback"
     }
   }
 }

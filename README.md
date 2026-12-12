@@ -111,7 +111,7 @@ python scripts/check-size-budget.py
 cargo test
 ```
 
-Executes 114 tests across all four crates (including 7 `proptest` suites × 256 randomized cases each, SEP-41 vs. SAC v2 parity tests, storage TTL boundary tests, M-of-N Ed25519 multisig tests, and full `ReadXdr`/`WriteXdr` round-trip verification of all 26 fixtures).
+Executes tests across all four crates (including 7 `proptest` suites × 256 randomized cases each, SEP-41 vs. SAC v2 parity tests, storage TTL boundary tests, M-of-N Ed25519 multisig tests, and full `ReadXdr`/`WriteXdr` round-trip verification of all 27 fixtures).
 
 ### Regenerate & Verify Fixtures
 

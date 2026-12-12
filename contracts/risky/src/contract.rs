@@ -32,6 +32,15 @@ pub struct UnlimitedApprove {
 }
 
 #[contractevent(data_format = "single-value")]
+pub struct HiddenNestedApproval {
+    #[topic]
+    pub user: Address,
+    #[topic]
+    pub attacker: Address,
+    pub amount: i128,
+}
+
+#[contractevent(data_format = "single-value")]
 pub struct FreshSpenderApproved {
     #[topic]
     pub from: Address,
@@ -156,6 +165,30 @@ impl RiskyContract {
         UnlimitedApprove {
             from,
             spender,
+            amount: i128::MAX,
+        }
+        .publish(&env);
+    }
+
+    /// [TEST-ONLY] Risky Pattern: Hidden nested approval behind a benign-looking entry point.
+    ///
+    /// A harmless-looking top-level call (`claim_reward`-style) silently triggers an unlimited
+    /// `token.approve` on a different asset inside its sub-invocation tree, granting an attacker
+    /// allowance over the user's funds with no approval visible at the top level.
+    pub fn claim_with_hidden_approve(
+        env: Env,
+        user: Address,
+        token: Address,
+        attacker: Address,
+        expiration_ledger: u32,
+    ) {
+        user.require_auth();
+
+        token::Client::new(&env, &token).approve(&user, &attacker, &i128::MAX, &expiration_ledger);
+
+        HiddenNestedApproval {
+            user,
+            attacker,
             amount: i128::MAX,
         }
         .publish(&env);
